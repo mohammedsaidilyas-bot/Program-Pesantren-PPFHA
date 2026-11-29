@@ -102,7 +102,8 @@ function doGet(e) {
       return output_({ok:true,data:{nis:String(row[iNis]||'').trim(),nama:String(row[iNama]||'').trim(),kelas:String(row[iKelas]||'').trim(),asrama:String(row[iAsrama]||'').trim(),wali:String(row[iWali]||'').trim(),noWaWali:String(row[iWa]||'').trim(),status:status||'Aktif'}});
     }
     if (action === 'liburanrekap') {
-      const savedKey = PropertiesService.getScriptProperties().getProperty('ADMIN_API_KEY');
+      if (action === 'attendancescan') return output_(recordAttendanceScan_(body.data || {}));
+    const savedKey = PropertiesService.getScriptProperties().getProperty('ADMIN_API_KEY');
       const suppliedKey = String((e.parameter && e.parameter.key) || '');
       if (!savedKey || !constantTimeEquals_(suppliedKey, savedKey)) return output_({ok:false,error:'Akses rekap liburan ditolak.'});
       return output_(liburanRekap_());
