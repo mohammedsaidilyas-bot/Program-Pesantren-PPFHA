@@ -31,26 +31,27 @@ async function switchCamera(){
 async function start(){
  const msg=modal.querySelector('#faceMsg');
  try{
- msg.textContent='Mengaktifkan kamera…';
- stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:cameraMode},width:{ideal:640},height:{ideal:480}},audio:false});video.srcObject=stream;await video.play();if(video.readyState<2)await new Promise(resolve=>{let done=false;const finish=()=>{if(done)return;done=true;video.removeEventListener('loadeddata',finish);video.removeEventListener('canplay',finish);resolve()};video.addEventListener('loadeddata',finish,{once:true});video.addEventListener('canplay',finish,{once:true});setTimeout(finish,5000)});
- msg.textContent='Kamera aktif. Memuat model pengenalan wajah…';
- await Promise.all([window.faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),window.faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),window.faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)]);
- msg.textContent='Kamera aktif. Membaca database wajah Google…';
- // Kamera/model tidak bergantung pada isi database. Database kosong adalah kondisi normal.
- let key=sessionStorage.getItem('ppfha_admin_key')||'';
- if(!key){key=prompt('Masukkan kunci pengurus (cukup sekali selama sesi):')||'';if(key){key=key.trim();sessionStorage.setItem('ppfha_admin_key',key)}}
- if(!key){descriptors=[];msg.textContent='Kamera aktif. Database wajah belum dimuat.';return}
- try {
+  msg.textContent='Meminta akses kamera… Jika Android meminta izin, pilih Izinkan.';
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Browser tidak mendukung kamera (getUserMedia). Buka melalui HTTPS dan browser modern.');
+  const cameraPromise=navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:cameraMode},width:{ideal:640},height:{ideal:480}},audio:false});
+  stream=await Promise.race([cameraPromise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Permintaan kamera lebih dari 15 detik. Periksa izin kamera browser/Android atau kamera sedang dipakai aplikasi lain.')),15000))]);
+  if(!modal)return;
+  video.srcObject=stream;await video.play();
+  msg.textContent='✓ Kamera menyala. Memuat model pengenalan…';
+  const modelPromise=Promise.all([window.faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),window.faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),window.faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)]);
+  await Promise.race([modelPromise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Model wajah tidak selesai dimuat dalam 25 detik. Periksa internet/CDN.')),25000))]);
+  msg.textContent='Model siap. Mengambil database wajah…';
+  let key=sessionStorage.getItem('ppfha_admin_key')||'';
+  if(!key){key=prompt('Masukkan kunci pengurus:')||'';if(key){key=key.trim();sessionStorage.setItem('ppfha_admin_key',key)}}
+  if(!key){descriptors=[];msg.textContent='Kamera dan model siap; database belum dimuat karena kunci tidak dimasukkan.';return}
+  try{
    const res=await request('faceList',{},key);
-   if(!res||res.ok!==true)throw new Error((res&&res.error)||'Server tidak mengonfirmasi daftar wajah.');
+   if(!res||res.ok!==true)throw new Error((res&&res.error)||'Server tidak mengonfirmasi database wajah.');
    descriptors=Array.isArray(res.data)?res.data:[];
-   msg.textContent='Kamera aktif. '+descriptors.length+' wajah terdaftar. '+(descriptors.length===0?'Database kosong—silakan daftarkan santri pertama.':'Arahkan wajah dengan pencahayaan cukup.');
+   msg.textContent='✓ Kamera + model aktif. '+descriptors.length+' wajah tersedia. '+(descriptors.length?'Arahkan wajah santri ke kamera.':'Database kosong—daftarkan wajah terlebih dahulu.');
    recognitionLoop();
- } catch(listErr) {
-   descriptors=[];
-   msg.textContent='Kamera aktif, tetapi daftar wajah gagal dimuat ('+listErr.message+'). Pendaftaran baru tetap bisa dicoba; absensi pengenalan belum aktif.';
- }
- }catch(e){const detail=String(e&&e.message||e);msg.textContent='Gagal memuat model pengenalan wajah atau mengaktifkan kamera: '+detail+'. Kamera yang tampil berarti izin kamera sudah aktif; periksa koneksi model/API, bukan izin kamera.';}
+  }catch(err){descriptors=[];msg.textContent='Kamera dan model siap, tetapi database gagal: '+err.message;}
+ }catch(e){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}if(modal)msg.textContent='✕ '+e.message;}
 }
 async function detect(){return window.faceapi.detectSingleFace(video,new window.faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.5})).withFaceLandmarks().withFaceDescriptor()}
 async function enroll(){
