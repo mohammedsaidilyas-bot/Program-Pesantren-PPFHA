@@ -55,6 +55,8 @@ async function enroll(){
  if(busy)return;busy=true;const msg=modal.querySelector('#faceMsg');
  try{
  const nis=modal.querySelector('#faceNis').value.trim().replace(/\D/g,'');if(!nis){msg.textContent='Masukkan NIS terlebih dahulu.';return}
+ // Block duplicate NIS immediately using the already-loaded central database, before camera capture or API save.
+ if(descriptors.some(x=>String(x.nis).trim().replace(/\D/g,'')===nis)){msg.textContent='✕ NIS '+nis+' sudah terdaftar wajah. Hapus pendaftaran lama terlebih dahulu jika ingin mendaftarkan ulang.';return}
  if(!modal.querySelector('#faceConsent').checked){msg.textContent='Centang persetujuan terlebih dahulu.';return}
  const result=await detect();if(!result){msg.textContent='Wajah belum terdeteksi. Posisikan wajah dengan pencahayaan baik.';return}
  let key=sessionStorage.getItem('ppfha_admin_key')||'';
