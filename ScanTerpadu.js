@@ -13,7 +13,8 @@ function openQR(){if(qrModal)return;qrModal=document.createElement('div');qrModa
 async function startQRReader(){const mount=qrModal.querySelector('#qrKtsReader');if(!activeNow().length){mount.innerHTML='Jadwal belum aktif';return;}if(typeof window.Html5Qrcode!=='function'){mount.innerHTML='Library QR tidak tersedia';return;}mount.innerHTML='<div id="qrKtsMount"></div>';scanner=new Html5Qrcode('qrKtsMount');try{await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:240,height:240}},async decoded=>{const nis=String(decoded).replace(/\\D/g,'');if(!nis)return;const now=Date.now();if(now-(cooldown[nis]||0)<12000)return;cooldown[nis]=now;try{await multiRecord(nis,'QR KTS',qrModal.querySelector('#qrKtsResult'));}catch(e){qrModal.querySelector('#qrKtsResult').textContent='⚠ '+e.message;}},()=>{});}catch(e){mount.innerHTML='Kamera QR gagal: '+e.message;}}
 async function openFace(){
  try{
-  if(!window.FaceAttendance||typeof window.FaceAttendance.open!=='function'){alert('FaceAttendance.js belum siap. Muat ulang halaman terlebih dahulu.');return;}
+  let ready=false;for(let attempt=0;attempt<25;attempt++){if(window.FaceAttendance&&typeof window.FaceAttendance.open==='function'){ready=true;break;}await new Promise(resolve=>setTimeout(resolve,200));}
+  if(!ready){alert('Modul Face ID belum termuat. Periksa koneksi dan muat ulang halaman.');return;}
   window.__integratedFaceScan=async function(nis){const stamp=Date.now();if(stamp-(cooldown[nis]||0)<12000)return;cooldown[nis]=stamp;const msg=document.querySelector('#faceMsg');await multiRecord(String(nis),'Face ID',msg||document.body);};
   window.FaceAttendance.open();
   if(faceRestore)clearInterval(faceRestore);
