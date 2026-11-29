@@ -29,12 +29,13 @@ function renderActive(){
  modal.querySelector('#stHint').textContent=list.length?'Scan akan mencatat ke '+list.length+' kegiatan aktif.':'Scan dinonaktifkan sampai jadwal kegiatan aktif.';
 }
 async function studentName(nis){try{const r=await fetch('https://script.google.com/macros/s/AKfycbwgGOvBV8fKNBamDVYNBAgMeFS6-ld0nfjU2OCkbKFxTCEMSRZAf7nSW7Odj5OYxEWQ/exec?action=student&nis='+encodeURIComponent(nis)+'&_='+Date.now(),{cache:'no-store'});const j=await r.json();return j&&j.ok&&j.data?String(j.data.nama||''):'';}catch(e){return '';}}
-async function record(nis,method){
+function record(nis,method){
  const list=activeNow();if(!list.length)throw new Error('Saat ini tidak ada kegiatan absensi yang aktif.');
- const out=modal.querySelector('#stResult');out.innerHTML='<div style="font-size:13px;opacity:.8">'+method+' terbaca · antrean pencatatan</div><div style="font-size:26px;font-weight:800;letter-spacing:1px;margin:6px 0">NIS '+nis+'</div><div id="stName" style="font-size:18px;margin-bottom:6px">Mencari nama…</div><div style="font-size:17px;font-weight:600">'+list.map(k=>'⏳ '+activities[k]).join('<br>')+'</div>';out.style.color='#86efac';
- const name=await studentName(nis);if(modal&&modal.querySelector('#stName'))modal.querySelector('#stName').textContent=name||'Nama belum ditemukan';
- const results=[];for(const activity of list){try{await window.recordAttendanceScan(nis,activity,new Date().toISOString());results.push('✓ '+activities[activity]);}catch(e){results.push('✕ '+activities[activity]+': '+e.message);}}
- if(modal){out.innerHTML='<div style="font-size:13px;opacity:.8">'+method+' terbaca</div><div style="font-size:26px;font-weight:800;letter-spacing:1px;margin:6px 0">NIS '+nis+'</div><div style="font-size:18px;font-weight:600;margin-bottom:6px">'+(name||'Nama belum ditemukan')+'</div><div style="font-size:17px;font-weight:600">'+results.join('<br>')+'</div>';out.style.color=results.some(x=>x.startsWith('✕'))?'#fca5a5':'#86efac';}
+ const out=modal.querySelector('#stResult');out.innerHTML='<div style="font-size:13px;opacity:.8">'+method+' terbaca · pencatatan dimulai</div><div style="font-size:26px;font-weight:800;letter-spacing:1px;margin:6px 0">NIS '+nis+'</div><div id="stName" style="font-size:18px;margin-bottom:6px">Nama sedang dicari…</div><div id="stQueue" style="font-size:17px;font-weight:600">'+list.map(k=>'⏳ '+activities[k]+' · mengirim').join('<br>')+'</div>';out.style.color='#86efac';
+ const jobs=list.map(async activity=>{try{await window.recordAttendanceScan(nis,activity,new Date().toISOString());return '✓ '+activities[activity];}catch(e){return '✕ '+activities[activity]+': '+e.message;}});
+ studentName(nis).then(name=>{if(modal&&modal.querySelector('#stName'))modal.querySelector('#stName').textContent=name||'Nama tidak tersedia';});
+ Promise.all(jobs).then(results=>{if(!modal||!modal.querySelector('#stQueue'))return;modal.querySelector('#stQueue').innerHTML=results.join('<br>');modal.querySelector('#stQueue').style.color=results.some(x=>x.startsWith('✕'))?'#fca5a5':'#86efac';});
+ return Promise.resolve();
 }
 function close(){if(timer)clearInterval(timer);timer=null;if(scanner){try{scanner.stop().catch(()=>{});scanner.clear();}catch(e){}}scanner=null;if(modal)modal.remove();modal=null;faceMode=false;window.__integratedFaceScan=null;}
 function open(){
