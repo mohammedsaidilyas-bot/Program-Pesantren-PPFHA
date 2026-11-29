@@ -25,7 +25,7 @@ async function switchCamera(){
  const msg=modal.querySelector('#faceMsg');cameraMode=cameraMode==='user'?'environment':'user';
  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
  msg.textContent='Mengganti kamera…';
- try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:cameraMode}},audio:false});video.srcObject=stream;await new Promise(resolve=>video.onloadedmetadata=resolve);await video.play();msg.textContent='Kamera '+(cameraMode==='environment'?'belakang':'depan')+' aktif. Database wajah tetap dimuat.';if(!loopTimer&&!busy)recognitionLoop();}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:cameraMode}},audio:false});video.srcObject=stream;await video.play();if(video.readyState<2)await new Promise(resolve=>{let done=false;const finish=()=>{if(done)return;done=true;video.removeEventListener('loadeddata',finish);resolve()};video.addEventListener('loadeddata',finish,{once:true});setTimeout(finish,5000)});msg.textContent='Kamera '+(cameraMode==='environment'?'belakang':'depan')+' aktif. Database wajah tetap dimuat.';if(!loopTimer&&!busy)recognitionLoop();}
  catch(e){cameraMode=cameraMode==='user'?'environment':'user';msg.textContent='Kamera tidak dapat diganti: '+e.message;}
 }
 async function start(){
