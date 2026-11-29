@@ -106,7 +106,7 @@ async function handleQrDecoded(decoded){
  if(!nis){$('#qrMessage').textContent='QR terbaca, tetapi isi QR tidak memuat NIS.';return}
  qrLocked=true;$('#qrMessage').textContent='QR terbaca. Memuat biodata santri…';
  if(qrTarget==='liburan'){await closeQr();await catatLiburan(nis);return}
- if(qrTarget==='attendanceUnified'){enqueueUnifiedAttendanceScan(nis);qrLocked=false;$('#qrMessage').textContent='✓ NIS '+nis+' diterima. Kamera tetap aktif—scan santri berikutnya.';return} if(qrTarget==='attendance'){if(!currentAttendanceActivity){await closeQr();toast('Pilih kegiatan terlebih dahulu.');return}enqueueAttendanceScan(nis);await closeQr();toast('NIS '+nis+' masuk antrean penyimpanan. Buka scan untuk santri berikutnya.');return}
+ if(qrTarget==='attendance'){if(!currentAttendanceActivity){await closeQr();toast('Pilih kegiatan terlebih dahulu.');return}enqueueAttendanceScan(nis);await closeQr();toast('NIS '+nis+' masuk antrean penyimpanan. Buka scan untuk santri berikutnya.');return}
  const targets={raport:['#raportNis',lookupRaportStudent],albab:['#albabNis',lookupAlbabStudent],hafalan:['#hafalanNis',lookupHafalanStudent],evaluasi:['#evaluasiNis',lookupEvaluasiStudent]};
  if(targets[qrTarget]){const input=$(targets[qrTarget][0]);if(!input){await closeQr();toast('Kolom NIS tidak ditemukan.');return}input.value=nis;await closeQr();await targets[qrTarget][1]();return}
  const input=$('#nisInput');if(!input){await closeQr();toast('Kolom NIS tidak ditemukan.');return}
@@ -219,14 +219,7 @@ function syncHolidayFields(){
 if(holidayCategory){holidayCategory.addEventListener('change',syncHolidayFields);syncHolidayFields();}
 $('#showPeng').onclick=()=>$('#formPeng').classList.remove('hidden');$('#cancelPeng').onclick=()=>{$('#formPeng').reset();$('#formPeng').classList.add('hidden')};$('#refreshPeng').onclick=()=>loadCollection('pengumuman','#rowsPeng','peng');$('#showKeg').onclick=()=>$('#formKeg').classList.remove('hidden');$('#cancelKeg').onclick=()=>{$('#formKeg').reset();$('#formKeg').classList.add('hidden')};$('#refreshKeg').onclick=()=>loadCollection('kegiatan','#rowsKeg','keg');setupSaveForm('#formPeng','pengumuman',()=>loadCollection('pengumuman','#rowsPeng','peng'));setupSaveForm('#formKeg','kegiatan',()=>loadCollection('kegiatan','#rowsKeg','keg'));$('#backDashboard').onclick=()=>go('dashboard');
 render();loadIzin();loadCollection('pengumuman','#rowsPeng','peng');loadCollection('kegiatan','#rowsKeg','keg');
-
-/* Scan Terpadu: antrean non-blocking dan kamera QR tetap aktif. */
-const unifiedQueue=[],unifiedKeys=new Set();let unifiedRunning=false;
-function enqueueUnifiedAttendanceScan(nis){const key=todayLocal()+'|'+nis;if(unifiedKeys.has(key)){const el=$('#unifiedScanStatus');if(el)el.textContent='NIS '+nis+' sudah diterima hari ini. Scan berikutnya.';return;}unifiedKeys.add(key);unifiedQueue.push({nis,key,scannedAt:new Date().toISOString()});const el=$('#unifiedScanStatus');if(el)el.innerHTML='<div class="last-scan-success"><b>NIS '+esc(nis)+'</b> diterima · antrean '+unifiedQueue.length+'</div>';drainUnifiedQueue();}
-async function drainUnifiedQueue(){if(unifiedRunning)return;unifiedRunning=true;try{while(unifiedQueue.length){const item=unifiedQueue[0];try{const j=await attendancePayload('attendanceScanUnified',{data:{nis:item.nis,scannedAt:item.scannedAt}});if(!j.ok)throw new Error(j.error||'Scan gagal');const results=(j.data&&j.data.results)||[],summary=results.map(x=>(ATTENDANCE_ACTIVITIES[x.activity]||x.activity)+' · '+(x.status||'Hadir')+(x.session?' ('+x.session+')':'')).join('<br>');const el=$('#unifiedScanStatus');if(el)el.innerHTML='<div class="last-scan-success"><b>✓ Scan terpadu tersimpan</b><br>NIS '+esc(item.nis)+'<br>'+summary+'</div>';toast('Scan NIS '+item.nis+' diproses ke '+results.length+' kegiatan aktif.');}catch(err){const el=$('#unifiedScanStatus');if(el)el.innerHTML='<div class="last-scan-error"><b>Scan belum tercatat</b><br>NIS '+esc(item.nis)+' · '+esc(err.message)+'</div>';toast('Scan terpadu gagal: '+err.message);}finally{unifiedQueue.shift();unifiedKeys.delete(item.key);}}}finally{unifiedRunning=false}}
-$('#startUnifiedAttendanceScan').onclick=async()=>{if(!adminKey){adminKey=await requestAdminKey('Mulai Scan Terpadu');if(!adminKey)return;adminKey=String(adminKey).trim();sessionStorage.setItem('ppfha_admin_key',adminKey);}openQr('attendanceUnified');};
-$('#startUnifiedFaceAttendance').onclick=()=>{if(window.FaceAttendance&&typeof window.FaceAttendance.openUnified==='function')window.FaceAttendance.openUnified();else toast('Modul scan wajah terpadu belum siap.');};
-\n/* ATTENDANCE MODULE — uses the same KTS QR/NIS */
+/* ATTENDANCE MODULE — uses the same KTS QR/NIS */
 const ATTENDANCE_ACTIVITIES={jamaah:'Sholat Berjamaah','kitab-pagi':'Ngaji Kitab Pagi',albab:'Ngaji Kitab Metode Albab',alquran:"Ngaji Al-Qur'an",madrasiyah:'Madrasiyah'};
 let currentAttendanceActivity='',attendanceScanBusy=false,attendanceConfig={};
 Object.defineProperty(window,'currentAttendanceActivity',{configurable:true,get:function(){return currentAttendanceActivity;}});
@@ -313,8 +306,8 @@ $$('.attendance-open').forEach(button=>button.onclick=()=>{
   $('#scheduleSession').value=requestedActivity==='jamaah'?(selected.session||''):(selected.session||'Utama');
   $('#attendancePortalList').classList.add('hidden');
   $('#attendanceWorkspace').classList.remove('hidden');
-  $('#attendanceScannerPanel')&&$('#attendanceScannerPanel').classList.add('hidden');
-  $('#attendanceSettingsPanel')&&$('#attendanceSettingsPanel').classList.add('hidden');
+  $('#attendanceScannerPanel').classList.remove('hidden');
+  $('#attendanceSettingsPanel').classList.remove('hidden');
   $('#scheduleActivity').disabled=true;
   $('#scheduleSession').disabled=true;
   loadScheduleForm();
@@ -322,7 +315,7 @@ $$('.attendance-open').forEach(button=>button.onclick=()=>{
   $('#attendanceScannerTitle').textContent='Portal Absensi Otomatis · '+ATTENDANCE_ACTIVITIES[requestedActivity]+(requestedActivity==='jamaah'?' · '+(selected.session==='Jumat'?'Sholat Jumat':selected.session):'');
   $('#attendanceScannerHint').textContent='Memuat jadwal… Portal sudah siap. Petugas dapat menyiapkan barcode KTS.';
   refreshAttendanceScanGate();
-  $('#attendanceRecordsOnlyNote').scrollIntoView({behavior:'smooth',block:'start'});
+  $('#attendanceScannerPanel').scrollIntoView({behavior:'smooth',block:'start'});
   // Jangan tampilkan dialog kunci saat membuka portal; rekap dimuat bila kunci sudah tersimpan.
   if(adminKey) loadAttendanceRecords();
   loadAttendanceConfig().then(()=>{
@@ -343,7 +336,7 @@ $$('.attendance-open').forEach(button=>button.onclick=()=>{
     if(adminKey) loadAttendanceRecords();
   });
 });
-$('#closeAttendancePanel').onclick=()=>{$('#attendanceWorkspace').classList.add('hidden');$('#attendanceScannerPanel')&&$('#attendanceScannerPanel').classList.add('hidden');$('#attendancePortalList').classList.remove('hidden');$('#attendanceSettingsPanel')&&$('#attendanceSettingsPanel').classList.add('hidden');$('#scheduleActivity').disabled=false;$('#scheduleSession').disabled=false;currentAttendanceActivity=''};
+$('#closeAttendancePanel').onclick=()=>{$('#attendanceWorkspace').classList.add('hidden');$('#attendanceScannerPanel').classList.add('hidden');$('#attendancePortalList').classList.remove('hidden');$('#attendanceSettingsPanel').classList.add('hidden');$('#scheduleActivity').disabled=false;$('#scheduleSession').disabled=false;currentAttendanceActivity=''};
 /* Antrean scan cepat: kamera tidak menunggu respons Apps Script.
    Server tetap menyimpan satu per satu; hasil gagal tidak dinyatakan berhasil. */
 const attendanceScanQueue=[],attendanceScanQueued=new Set();
@@ -430,7 +423,7 @@ $('#findRaport').addEventListener('click',lookupRaportStudent);
 $('#raportNis').addEventListener('change',lookupRaportStudent);
 $('#raportNis').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();lookupRaportStudent()}});
 $('#raportNis').addEventListener('blur',lookupRaportStudent);
-if($('#refreshRaport'))$('#refreshRaport').onclick=()=>{const n=$('#raportNis').value.trim();if(n)loadRaportHistory(n);else toast('Masukkan NIS santri terlebih dahulu.')};
+$('#refreshRaport').onclick=()=>{const n=$('#raportNis').value.trim();if(n)loadRaportHistory(n);else toast('Masukkan NIS santri terlebih dahulu.')};
 $('#formRaport').addEventListener('reset',()=>setTimeout(()=>{ $('#raportNama').value='';$('#raportKelas').value='';updateRaportTotals();},0));
 
 function raportSaveStatus(message,type){
@@ -709,10 +702,10 @@ async function loadHafalanHistory(nis){
 /* CATATAN & EVALUASI USTAZ */
 async function lookupEvaluasiStudent(){const nis=$('#evaluasiNis').value.trim().replace(/\D/g,'');if(!nis)return;try{const r=await fetch(API_URL+'?action=student&nis='+encodeURIComponent(nis),{cache:'no-store'});const x=await r.json();if(!x.ok||!x.data)throw new Error(x.error||'Santri tidak ditemukan');$('#evaluasiNis').value=x.data.nis;$('#evaluasiNama').value=x.data.nama;$('#evaluasiKelas').value=x.data.kelas||'';await loadEvaluasiHistory(nis)}catch(err){$('#evaluasiNama').value='';$('#evaluasiKelas').value='';toast('Data santri: '+err.message)}}
 async function loadEvaluasiHistory(nis){const body=$('#evaluasiHistory');if(!body)return;if(!adminKey){adminKey=await requestAdminKey('Lihat riwayat evaluasi ustaz');if(!adminKey){body.innerHTML='<tr><td colspan="6" class="empty">Masukkan kunci pengurus untuk melihat riwayat.</td></tr>';return}adminKey=String(adminKey).trim();sessionStorage.setItem('ppfha_admin_key',adminKey)}body.innerHTML='<tr><td colspan="6" class="empty">Memuat riwayat evaluasi…</td></tr>';try{const r=await fetch(API_URL+'?action=educationrecords&type=evaluasi&nis='+encodeURIComponent(nis)+'&key='+encodeURIComponent(adminKey),{cache:'no-store'});const x=await r.json();if(!x.ok)throw new Error(x.error||'Gagal membaca riwayat');const rows=x.data||[];body.innerHTML=rows.length?rows.map((v,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(v.tanggalInput||'—')+'</td><td>'+esc(v.kategori||'—')+'</td><td>'+esc(v.catatanEvaluasi||'—')+'</td><td>'+esc(v.saranTindakLanjut||'—')+'</td><td>'+esc(v.ustaz||'—')+'</td></tr>').join(''):'<tr><td colspan="6" class="empty">Belum ada evaluasi untuk NIS ini.</td></tr>'}catch(err){body.innerHTML='<tr><td colspan="6" class="empty">'+esc(err.message)+'</td></tr>'}}
-if($('#scanEvaluasi'))$('#scanEvaluasi').addEventListener('click',()=>openQr('evaluasi'));if($('#findEvaluasi'))$('#findEvaluasi').addEventListener('click',lookupEvaluasiStudent);if($('#evaluasiNis')){$('#evaluasiNis').addEventListener('change',lookupEvaluasiStudent);$('#evaluasiNis').addEventListener('blur',lookupEvaluasiStudent);}
-if($('#refreshEvaluasi'))$('#refreshEvaluasi').onclick=()=>{const n=$('#evaluasiNis')&&$('#evaluasiNis').value.trim();if(n)loadEvaluasiHistory(n);else toast('Masukkan NIS santri terlebih dahulu.')};
-if($('#formEvaluasi'))$('#formEvaluasi').addEventListener('reset',()=>setTimeout(()=>{$('#evaluasiNama').value='';$('#evaluasiKelas').value=''},0));
-if($('#formEvaluasi'))$('#formEvaluasi').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,nis=$('#evaluasiNis').value.trim(),nama=$('#evaluasiNama').value.trim(),kelas=$('#evaluasiKelas').value.trim();if(!nis||!nama){toast('Masukkan NIS santri yang valid terlebih dahulu.');return}if(!form.elements.catatanEvaluasi.value.trim()||!form.elements.ustaz.value.trim()){toast('Catatan evaluasi dan nama ustaz wajib diisi.');return}if(!adminKey){adminKey=await requestAdminKey('Simpan catatan evaluasi ustaz');if(!adminKey)return;sessionStorage.setItem('ppfha_admin_key',adminKey)}const btn=form.querySelector('button[type="submit"]');btn.disabled=true;btn.textContent='Menyimpan…';try{const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'saveeducationevaluasi',apiKey:adminKey,data:{nis,nama,kelas,kategori:form.elements.kategori.value,catatanEvaluasi:form.elements.catatanEvaluasi.value.trim(),saranTindakLanjut:form.elements.saranTindakLanjut.value.trim(),ustaz:form.elements.ustaz.value.trim()}})});const x=await r.json();if(!x.ok)throw new Error(x.error||'Evaluasi gagal disimpan');toast('Catatan evaluasi berhasil disimpan.');await loadEvaluasiHistory(nis)}catch(err){toast('Gagal menyimpan evaluasi: '+err.message)}finally{btn.disabled=false;btn.textContent='➤ Simpan Evaluasi'}});
+$('#scanEvaluasi').addEventListener('click',()=>openQr('evaluasi'));$('#findEvaluasi').addEventListener('click',lookupEvaluasiStudent);$('#evaluasiNis').addEventListener('change',lookupEvaluasiStudent);$('#evaluasiNis').addEventListener('blur',lookupEvaluasiStudent);
+$('#refreshEvaluasi').onclick=()=>{const n=$('#evaluasiNis').value.trim();if(n)loadEvaluasiHistory(n);else toast('Masukkan NIS santri terlebih dahulu.')};
+$('#formEvaluasi').addEventListener('reset',()=>setTimeout(()=>{$('#evaluasiNama').value='';$('#evaluasiKelas').value=''},0));
+$('#formEvaluasi').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,nis=$('#evaluasiNis').value.trim(),nama=$('#evaluasiNama').value.trim(),kelas=$('#evaluasiKelas').value.trim();if(!nis||!nama){toast('Masukkan NIS santri yang valid terlebih dahulu.');return}if(!form.elements.catatanEvaluasi.value.trim()||!form.elements.ustaz.value.trim()){toast('Catatan evaluasi dan nama ustaz wajib diisi.');return}if(!adminKey){adminKey=await requestAdminKey('Simpan catatan evaluasi ustaz');if(!adminKey)return;sessionStorage.setItem('ppfha_admin_key',adminKey)}const btn=form.querySelector('button[type="submit"]');btn.disabled=true;btn.textContent='Menyimpan…';try{const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'saveeducationevaluasi',apiKey:adminKey,data:{nis,nama,kelas,kategori:form.elements.kategori.value,catatanEvaluasi:form.elements.catatanEvaluasi.value.trim(),saranTindakLanjut:form.elements.saranTindakLanjut.value.trim(),ustaz:form.elements.ustaz.value.trim()}})});const x=await r.json();if(!x.ok)throw new Error(x.error||'Evaluasi gagal disimpan');toast('Catatan evaluasi berhasil disimpan.');await loadEvaluasiHistory(nis)}catch(err){toast('Gagal menyimpan evaluasi: '+err.message)}finally{btn.disabled=false;btn.textContent='➤ Simpan Evaluasi'}});
 
 /* HOTFIX 2026-11-01: pastikan tombol simpan Albab tertangkap dan status selalu terlihat. */
 (function(){
@@ -841,6 +834,3 @@ $('#liburanCari').addEventListener('click',()=>catatLiburan($('#liburanNis').val
 $('#liburanNis').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();catatLiburan(e.target.value)}});
 $('#liburanFilter').addEventListener('input',renderLiburan);
 $('#refreshLiburan').addEventListener('click',loadLiburan);
-
-window.enqueueUnifiedAttendanceScan=enqueueUnifiedAttendanceScan;
-window.submitUnifiedFaceAttendance=async function(nis,scannedAt){const j=await attendancePayload('attendanceScanUnified',{data:{nis,scannedAt:scannedAt||new Date().toISOString()}});if(!j.ok)throw new Error(j.error||'Scan terpadu gagal');return j;};
