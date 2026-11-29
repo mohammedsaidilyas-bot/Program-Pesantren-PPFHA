@@ -261,6 +261,7 @@ function doPost(e) {
     if (action === 'setpondokholiday') return output_(setPondokHoliday_(body.data || {}));
     if (action === 'activatepondoknow') return output_(activatePondokNow_());
     if (action === 'attendancescan') return output_(recordAttendanceScan_(body.data || {}));
+    if (action === 'attendancescanunified') return output_(recordAttendanceScanUnified_(body.data || {}));
     if (action === 'attendancerecords') return output_(getAttendanceRecords_(String(body.date || Utilities.formatDate(new Date(), ATTENDANCE_TZ, 'yyyy-MM-dd')), String(body.activity || 'all'), String(body.session || '')));
     if (action === 'perpanjangizin') return output_(ppfhaPerpanjangIzin_(body));
     if (action === 'updatestatus') {
