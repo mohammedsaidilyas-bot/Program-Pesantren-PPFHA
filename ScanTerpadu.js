@@ -13,26 +13,27 @@ function activeNow(){
    Object.keys(sessions).forEach(session=>{
     const s=sessions[session];if(!s||s.holidayToday||!s.startTime||!s.endTime)return;
     const days=s.days||[];if(days.length&&!days.map(Number).includes(now.day))return;
-    if(now.time>=s.startTime&&now.time<=s.endTime&&!active.includes(key))active.push(key);
+    if(now.time>=s.startTime&&now.time<=s.endTime)active.push({key,session});
    });
   }else{
    const s=cfg[key];if(!s||s.holidayToday||!s.startTime||!s.endTime)return;
    const days=s.days||[];if(days.length&&!days.map(Number).includes(now.day))return;
-   if(now.time>=s.startTime&&now.time<=s.endTime)active.push(key);
+   if(now.time>=s.startTime&&now.time<=s.endTime)active.push({key,session:''});
   }
  });
  return active;
 }
+function activeLabel(item){return item.key==='jamaah'?'Sholat Berjamaah — '+(item.session||''):activities[item.key];}
 function renderActive(){
  if(!modal)return;const list=activeNow(),el=modal.querySelector('#stActive');
- el.innerHTML=list.length?list.map(k=>'<div class="st-chip">● '+activities[k]+'</div>').join(''):'<div class="st-empty">Tidak ada kegiatan yang sedang aktif menurut jadwal.</div>';
+ el.innerHTML=list.length?list.map(item=>'<div class="st-chip">● '+activeLabel(item)+'</div>').join(''):'<div class="st-empty">Tidak ada kegiatan yang sedang aktif menurut jadwal.</div>';
  modal.querySelector('#stHint').textContent=list.length?'Scan akan mencatat ke '+list.length+' kegiatan aktif.':'Scan dinonaktifkan sampai jadwal kegiatan aktif.';
 }
 async function studentName(nis){try{const r=await fetch('https://script.google.com/macros/s/AKfycbwgGOvBV8fKNBamDVYNBAgMeFS6-ld0nfjU2OCkbKFxTCEMSRZAf7nSW7Odj5OYxEWQ/exec?action=student&nis='+encodeURIComponent(nis)+'&_='+Date.now(),{cache:'no-store'});const j=await r.json();return j&&j.ok&&j.data?String(j.data.nama||''):'';}catch(e){return '';}}
 function record(nis,method){
  const list=activeNow();if(!list.length)throw new Error('Saat ini tidak ada kegiatan absensi yang aktif.');
- const out=modal.querySelector('#stResult');out.innerHTML='<div style="font-size:13px;opacity:.8">'+method+' terbaca · pencatatan dimulai</div><div style="font-size:26px;font-weight:800;letter-spacing:1px;margin:6px 0">NIS '+nis+'</div><div id="stName" style="font-size:18px;margin-bottom:6px">Nama sedang dicari…</div><div id="stQueue" style="font-size:17px;font-weight:600">'+list.map(k=>'⏳ '+activities[k]+' · mengirim').join('<br>')+'</div>';out.style.color='#86efac';
- const jobs=list.map(async activity=>{try{await window.recordAttendanceScan(nis,activity,new Date().toISOString());return '✓ '+activities[activity];}catch(e){return '✕ '+activities[activity]+': '+e.message;}});
+ const out=modal.querySelector('#stResult');out.innerHTML='<div style="font-size:13px;opacity:.8">'+method+' terbaca · pencatatan dimulai</div><div style="font-size:26px;font-weight:800;letter-spacing:1px;margin:6px 0">NIS '+nis+'</div><div id="stName" style="font-size:18px;margin-bottom:6px">Nama sedang dicari…</div><div id="stQueue" style="font-size:17px;font-weight:600">'+list.map(item=>'⏳ '+activeLabel(item)+' · mengirim').join('<br>')+'</div>';out.style.color='#86efac';
+ const jobs=list.map(async item=>{try{await window.recordAttendanceScan(nis,item.key,new Date().toISOString());return '✓ '+activeLabel(item);}catch(e){return '✕ '+activeLabel(item)+': '+e.message;}});
  studentName(nis).then(name=>{if(modal&&modal.querySelector('#stName'))modal.querySelector('#stName').textContent=name||'Nama tidak tersedia';});
  Promise.all(jobs).then(results=>{if(!modal||!modal.querySelector('#stQueue'))return;modal.querySelector('#stQueue').innerHTML=results.join('<br>');modal.querySelector('#stQueue').style.color=results.some(x=>x.startsWith('✕'))?'#fca5a5':'#86efac';});
  return Promise.resolve();
