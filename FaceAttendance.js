@@ -88,17 +88,20 @@ async function recognitionLoop(){
     if(now-(window.__faceScanCooldown[nis]||0)>12000){
      window.__faceScanCooldown[nis]=now;busy=true;
      const msg=modal.querySelector('#faceMsg'),queue=modal.querySelector('#faceQueue');
-     msg.textContent='✓ Wajah dikenali: '+nis+' — masuk antrean pencatatan…';
-     if(queue){const row=document.createElement('div');row.textContent='⏳ NIS '+nis+' · '+(activity||'kegiatan')+' · '+new Date().toLocaleTimeString();row.style.cssText='padding:8px;border-radius:8px;background:#203a46;margin:5px 0';queue.prepend(row);while(queue.children.length>8)queue.removeChild(queue.lastChild);}
+     // Flash visual ditampilkan dan diberi waktu paint sebelum operasi antrean/network.
      blinkAccepted();
-     const rowRef=queue&&queue.firstChild;
+     msg.textContent='✓ Wajah diterima: '+nis+' — kamera membaca berikutnya.';
      busy=false;
-     if(typeof window.recordAttendanceScan==='function'){
-       Promise.resolve(window.recordAttendanceScan(nis,activity,new Date().toISOString()))
-       .then(()=>{if(rowRef)rowRef.textContent='✓ NIS '+nis+' · '+(activity||'kegiatan')+' · diterima';})
-       .catch(err=>{if(rowRef)rowRef.textContent='⚠ NIS '+nis+' · gagal: '+String(err.message||err);});
-       msg.textContent='✓ Wajah diterima: '+nis+' — kamera siap membaca berikutnya.';
-     }else msg.textContent='Wajah cocok NIS '+nis+', fungsi pencatatan tidak tersedia.';
+     setTimeout(()=>{
+       if(!modal)return;
+       let rowRef=null;
+       if(queue){const row=document.createElement('div');row.textContent='⏳ NIS '+nis+' · '+(activity||'kegiatan')+' · '+new Date().toLocaleTimeString();row.style.cssText='padding:8px;border-radius:8px;background:#203a46;margin:5px 0';queue.prepend(row);while(queue.children.length>8)queue.removeChild(queue.lastChild);rowRef=row;}
+       if(typeof window.recordAttendanceScan==='function'){
+         Promise.resolve(window.recordAttendanceScan(nis,activity,new Date().toISOString()))
+         .then(()=>{if(rowRef)rowRef.textContent='✓ NIS '+nis+' · '+(activity||'kegiatan')+' · diterima';})
+         .catch(err=>{if(rowRef)rowRef.textContent='⚠ NIS '+nis+' · gagal: '+String(err.message||err);});
+       }else if(rowRef)rowRef.textContent='⚠ Fungsi pencatatan tidak tersedia';
+     },60);
     }
    }
   }
