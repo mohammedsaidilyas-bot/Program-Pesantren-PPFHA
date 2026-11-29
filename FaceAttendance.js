@@ -74,6 +74,7 @@ async function enroll(){
  }catch(e){msg.textContent='Pendaftaran gagal: '+e.message}finally{busy=false}
 }
 function blinkAccepted(){if(!video)return;const old=video.style.boxShadow,oldBorder=video.style.border;video.style.border='4px solid #36e28b';video.style.boxShadow='0 0 0 8px rgba(54,226,139,.32),0 0 28px rgba(54,226,139,.9)';setTimeout(()=>{if(video){video.style.border=oldBorder;video.style.boxShadow=old}},220);}
+function blinkRejected(){if(!video)return;const old=video.style.boxShadow,oldBorder=video.style.border;video.style.border='4px solid #ef4444';video.style.boxShadow='0 0 0 8px rgba(239,68,68,.28),0 0 26px rgba(239,68,68,.8)';setTimeout(()=>{if(video){video.style.border=oldBorder;video.style.boxShadow=old}},220);}
 async function recognitionLoop(){
  if(!modal||busy)return;
  if(Date.now()<enrollPauseUntil){loopTimer=setTimeout(recognitionLoop,500);return}
@@ -102,6 +103,14 @@ async function recognitionLoop(){
          .catch(err=>{if(rowRef)rowRef.textContent='⚠ NIS '+nis+' · gagal: '+String(err.message||err);});
        }else if(rowRef)rowRef.textContent='⚠ Fungsi pencatatan tidak tersedia';
      },60);
+    }
+    else if(result){
+     const msg=modal.querySelector('#faceMsg');
+     const now=Date.now();window.__faceUnmatchedNotice=window.__faceUnmatchedNotice||0;
+     if(now-window.__faceUnmatchedNotice>2200){
+      window.__faceUnmatchedNotice=now;blinkRejected();
+      msg.textContent='✕ Wajah tidak cocok / belum terdaftar. Silakan daftarkan wajah atau gunakan KTS.';
+     }
     }
    }
   }
