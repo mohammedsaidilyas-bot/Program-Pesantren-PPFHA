@@ -6,9 +6,9 @@
  * Catatan: agar aktif sebagai Web App, doGet/doPost utama harus mendelegasikan
  * action wajah ke doGetFaceEnrollment_(e) / doPostFaceEnrollment_(e).
  */
-function doPostFaceEnrollment_(e) {
+function doPostFaceEnrollment_(e, bodyOverride) {
   try {
-    var body = faceEnrollmentParseBody_(e);
+    var body = bodyOverride || faceEnrollmentParseBody_(e);
     var action = String(body.action || '').toLowerCase();
     if (['facelist','faceenroll','facedelete'].indexOf(action) < 0) {
       return faceEnrollmentOutput_({ok:false,error:'Action wajah tidak dikenal: '+action});
