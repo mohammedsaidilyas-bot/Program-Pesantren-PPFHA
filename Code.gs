@@ -76,7 +76,7 @@ function testDatabase() {
 function doGet(e) {
   try {
     const action = String((e && e.parameter && e.parameter.action) || 'health').toLowerCase();
-    if (action === 'health') return output_({ok:true,app:'Program Pesantren PPFHA',message:'Endpoint aktif',actions:['izin','pengumuman','kegiatan','student','educationrecords','saveeducationraport','saveeducationalbab','saveeducationhafalan','facelist','faceenroll','facedelete']});
+    if (action === 'health') return output_({ok:true,app:'Program Pesantren PPFHA',message:'Endpoint aktif',deploymentMarker:'PPFHA_FACE_ROUTER_2026_11_29_V2',faceRouter:true,actions:['izin','pengumuman','kegiatan','student','educationrecords','saveeducationraport','saveeducationalbab','saveeducationhafalan','facelist','faceenroll','facedelete']});
     if (action === 'facelist') return doGetFaceEnrollment_(e);
     if (action === 'student') {
       const nis = String((e && e.parameter && e.parameter.nis) || '').trim().replace(/\D/g, '');
@@ -166,9 +166,12 @@ function handleFaceEnrollment_(body, action) {
 function doPost(e) {
   try {
     const body = parseBody_(e);
-    const action = String(body.action||'').toLowerCase();
-    // Face actions authenticate independently using FACE_API_KEY and write to the central FaceDescriptors sheet.
-    if (action === 'faceenroll' || action === 'facelist' || action === 'facedelete') return doPostFaceEnrollment_(e);
+    const action = String(body.action || (body.data && body.data.action) || body.type || '').trim().toLowerCase().replace(/[ _-]/g,'');
+    // Explicit face action routing: aliases normalize before the main handler can reject them.
+    if (action === 'facelist' || action === 'faceload' || action === 'faceenroll' || action === 'faceenrollment' || action === 'facedelete' || action === 'facehapus') {
+      body.action = action === 'faceload' ? 'facelist' : action === 'faceenrollment' ? 'faceenroll' : action === 'facehapus' ? 'facedelete' : action;
+      return doPostFaceEnrollment_(e);
+    }
     const savedKey = PropertiesService.getScriptProperties().getProperty('ADMIN_API_KEY');
     if (!savedKey) return output_({ok:false,error:'ADMIN_API_KEY belum disetel di Script Properties; penulisan dinonaktifkan.'});
     if (!body.apiKey || !constantTimeEquals_(String(body.apiKey),savedKey))
