@@ -14,12 +14,11 @@ async function startQRReader(){const mount=qrModal.querySelector('#qrKtsReader')
 function openFace(){
  try{
   if(!window.FaceAttendance||typeof window.FaceAttendance.open!=='function'){alert('FaceAttendance.js belum siap.');return;}
-  // Sentinel supaya modul lama tidak menolak pembukaan Face ID dari portal mandiri.
-  window.currentAttendanceActivity='__faceid_integrated__';
+  // Properti currentAttendanceActivity di app utama getter-only; tidak ditulis.
   window.__integratedFaceScan=async function(nis){const stamp=Date.now();if(stamp-(cooldown[nis]||0)<12000)return;cooldown[nis]=stamp;const msg=document.querySelector('#faceMsg');await multiRecord(String(nis),'Face ID',msg||document.body);};
   window.FaceAttendance.open();
   if(faceRestore)clearInterval(faceRestore);
-  faceRestore=setInterval(function(){if(!document.querySelector('#faceVideo')){clearInterval(faceRestore);faceRestore=null;window.currentAttendanceActivity=null;window.__integratedFaceScan=null;}},700);
+  faceRestore=setInterval(function(){if(!document.querySelector('#faceVideo')){clearInterval(faceRestore);faceRestore=null;window.__integratedFaceScan=null;}},700);
  }catch(err){alert('Face ID gagal dibuka: '+(err.message||err));}
 }
 function install(){const list=document.querySelector('#attendancePortalList');if(!list)return;const old=list.querySelector('#scanTerpaduCard');if(old)old.remove();if(list.querySelector('#faceIdPortalCard')&&list.querySelector('#qrKtsPortalCard'))return;const face=document.createElement('article');face.id='faceIdPortalCard';face.className='attendance-card';face.innerHTML='<div class="activity-icon">👤</div><h3>Face ID</h3><p>Absensi pengenalan wajah ke seluruh kegiatan aktif.</p><button type="button" class="primary" id="openFaceIdPortal">Buka Face ID →</button><small class="activity-status">Jadwal aktif dibaca otomatis</small>';const qr=document.createElement('article');qr.id='qrKtsPortalCard';qr.className='attendance-card';qr.innerHTML='<div class="activity-icon">▦</div><h3>QR KTS</h3><p>Absensi menggunakan QR KTS ke seluruh kegiatan aktif.</p><button type="button" class="primary" id="openQrKtsPortal">Buka QR KTS →</button><small class="activity-status">Jadwal aktif dibaca otomatis</small>';list.prepend(qr);list.prepend(face);face.querySelector('button').onclick=function(e){e.preventDefault();e.stopPropagation();openFace();};qr.querySelector('button').onclick=function(e){e.preventDefault();e.stopPropagation();openQR();};}
