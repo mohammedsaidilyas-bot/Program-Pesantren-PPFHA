@@ -465,3 +465,18 @@ function getAttendanceRecords_(date, activity, session) {
   return {ok:true,data:data,summary:summary,generated:process.created||0};
 }
 
+
+/** Scan Terpadu: fan-out scan NIS ke semua jadwal aktif saat ini. */
+function recordAttendanceScanUnified_(data) {
+  const nis=String(data.nis||'').trim().replace(/\\D/g,'');
+  if(!nis)return {ok:false,error:'Scan tidak memuat NIS valid.'};
+  const now=new Date(),date=Utilities.formatDate(now,ATTENDANCE_TZ,'yyyy-MM-dd'),time=Utilities.formatDate(now,ATTENDANCE_TZ,'HH:mm');
+  const weekday=new Date(date+'T12:00:00+07:00').getDay();
+  const schedules=attendanceScheduleRows_().filter(function(s){return s.days.indexOf(weekday)>=0&&!isAttendanceHoliday_(date,s.activity,s.session)&&time>=String(s.startTime)&&time<=String(s.endTime)&&!(weekday===5&&s.activity==='jamaah'&&(String(s.session)==='Dzuhur'||String(s.session)==='Ashar'));});
+  const activities=[...new Set(schedules.map(s=>s.activity))];
+  if(!activities.length)return {ok:false,error:'Tidak ada kegiatan yang sedang aktif pada waktu scan ini.'};
+  const results=[],errors=[];
+  activities.forEach(function(activity){const r=recordAttendanceScan_({nis:nis,activity:activity,scannedAt:data.scannedAt,testMode:false});if(r&&r.ok)results.push(r);else errors.push((r&&r.error)||('Gagal mencatat '+activity));});
+  if(!results.length)return {ok:false,error:errors.join(' | ')||'Absensi gagal dicatat.'};
+  return {ok:true,data:{nis:nis,results:results.map(function(r){return r.data||{};}),activities:results.map(function(r){return r.data&&r.data.activity||'';}),errors:errors},message:'Scan terpadu diproses untuk semua kegiatan aktif.'};
+}
