@@ -73,6 +73,7 @@ async function enroll(){
  msg.textContent='✓ TERKONFIRMASI: NIS '+nis+' tersimpan dan terbaca dari Google Sheet FaceDescriptors. Tunggu 15 detik sebelum pengenalan.';
  }catch(e){msg.textContent='Pendaftaran gagal: '+e.message}finally{busy=false}
 }
+function blinkAccepted(){if(!video)return;const old=video.style.boxShadow,oldBorder=video.style.border;video.style.border='4px solid #36e28b';video.style.boxShadow='0 0 0 8px rgba(54,226,139,.32),0 0 28px rgba(54,226,139,.9)';setTimeout(()=>{if(video){video.style.border=oldBorder;video.style.boxShadow=old}},220);}
 async function recognitionLoop(){
  if(!modal||busy)return;
  if(Date.now()<enrollPauseUntil){loopTimer=setTimeout(recognitionLoop,500);return}
@@ -89,11 +90,15 @@ async function recognitionLoop(){
      const msg=modal.querySelector('#faceMsg'),queue=modal.querySelector('#faceQueue');
      msg.textContent='✓ Wajah dikenali: '+nis+' — masuk antrean pencatatan…';
      if(queue){const row=document.createElement('div');row.textContent='⏳ NIS '+nis+' · '+(activity||'kegiatan')+' · '+new Date().toLocaleTimeString();row.style.cssText='padding:8px;border-radius:8px;background:#203a46;margin:5px 0';queue.prepend(row);while(queue.children.length>8)queue.removeChild(queue.lastChild);}
-     try{
-      if(typeof window.recordAttendanceScan==='function'){await window.recordAttendanceScan(nis,activity,new Date().toISOString());msg.textContent='✓ NIS '+nis+' tercatat/ditangani antrean. Kamera tetap aktif — santri berikutnya.';}
-      else msg.textContent='Wajah cocok NIS '+nis+', fungsi pencatatan tidak tersedia.';
-     }catch(err){msg.textContent='NIS '+nis+' dikenali, tetapi pencatatan gagal: '+String(err.message||err);}
+     blinkAccepted();
+     const rowRef=queue&&queue.firstChild;
      busy=false;
+     if(typeof window.recordAttendanceScan==='function'){
+       Promise.resolve(window.recordAttendanceScan(nis,activity,new Date().toISOString()))
+       .then(()=>{if(rowRef)rowRef.textContent='✓ NIS '+nis+' · '+(activity||'kegiatan')+' · diterima';})
+       .catch(err=>{if(rowRef)rowRef.textContent='⚠ NIS '+nis+' · gagal: '+String(err.message||err);});
+       msg.textContent='✓ Wajah diterima: '+nis+' — kamera siap membaca berikutnya.';
+     }else msg.textContent='Wajah cocok NIS '+nis+', fungsi pencatatan tidak tersedia.';
     }
    }
   }
