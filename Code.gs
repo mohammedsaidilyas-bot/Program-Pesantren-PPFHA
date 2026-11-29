@@ -170,7 +170,7 @@ function doPost(e) {
     // Explicit face action routing: aliases normalize before the main handler can reject them.
     if (action === 'facelist' || action === 'faceload' || action === 'faceenroll' || action === 'faceenrollment' || action === 'facedelete' || action === 'facehapus') {
       body.action = action === 'faceload' ? 'facelist' : action === 'faceenrollment' ? 'faceenroll' : action === 'facehapus' ? 'facedelete' : action;
-      return doPostFaceEnrollment_(e);
+      return doPostFaceEnrollment_(e, body);
     }
     const savedKey = PropertiesService.getScriptProperties().getProperty('ADMIN_API_KEY');
     if (!savedKey) return output_({ok:false,error:'ADMIN_API_KEY belum disetel di Script Properties; penulisan dinonaktifkan.'});
