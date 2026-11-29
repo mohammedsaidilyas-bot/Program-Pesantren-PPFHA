@@ -54,9 +54,11 @@ function startFace(){
  if(!modal)return;if(!activeNow().length){renderActive();return;}
  if(!window.FaceAttendance||!window.faceapi){modal.querySelector('#stResult').textContent='Modul pengenalan wajah belum siap.';return;}
  window.__integratedFaceScan=async nis=>{const now=Date.now();if(now-(scanCooldown[nis]||0)<12000)return;scanCooldown[nis]=now;try{await record(nis,'Wajah');}catch(e){if(modal)modal.querySelector('#stResult').textContent='⚠ '+e.message;}};
- modal.querySelector('#stResult').textContent='Mode wajah aktif. Arahkan wajah santri ke kamera. Jadwal aktif akan diperiksa setiap pencatatan.';
- // FaceAttendance uses its normal recognition camera; the hook redirects accepted NIS to this multi-activity module.
- window.currentAttendanceActivity='__integrated__';window.FaceAttendance.open();
+ modal.querySelector('#stResult').textContent='Membuka kamera wajah…';
+ // Tutup overlay Scan Terpadu dahulu agar modal kamera FaceAttendance tidak terhalang.
+ window.currentAttendanceActivity='__integrated__';
+ const scannerModal=modal;modal=null;if(scannerModal)scannerModal.remove();
+ window.FaceAttendance.open();
 }
 function install(){const list=$('#attendancePortalList');if(!list||$('#scanTerpaduCard'))return;const card=document.createElement('article');card.id='scanTerpaduCard';card.className='attendance-card';card.innerHTML='<div class="activity-icon">📷</div><h3>Scan Terpadu</h3><p>Scan wajah atau QR untuk seluruh kegiatan yang sedang aktif.</p><button type="button" class="primary" id="openScanTerpadu">Buka Scan Terpadu →</button><small class="activity-status">Jadwal aktif dibaca otomatis</small>';list.prepend(card);card.querySelector('button').onclick=open;}
 document.addEventListener('click',e=>{if(e.target&&e.target.closest('#openScanTerpadu'))open();});
