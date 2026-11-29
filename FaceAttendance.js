@@ -32,7 +32,7 @@ async function start(){
  const msg=modal.querySelector('#faceMsg');
  try{
  await Promise.all([window.faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),window.faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),window.faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)]);
- stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:cameraMode}},audio:false});video.srcObject=stream;await new Promise(resolve=>video.onloadedmetadata=resolve);await video.play();
+ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:cameraMode}},audio:false});video.srcObject=stream;await video.play();if(video.readyState<2)await new Promise(resolve=>{let done=false;const finish=()=>{if(done)return;done=true;video.removeEventListener('loadeddata',finish);video.removeEventListener('canplay',finish);resolve()};video.addEventListener('loadeddata',finish,{once:true});video.addEventListener('canplay',finish,{once:true});setTimeout(finish,5000)});
  msg.textContent='Kamera aktif. Membaca database wajah Google…';
  // Kamera/model tidak bergantung pada isi database. Database kosong adalah kondisi normal.
  let key=sessionStorage.getItem('ppfha_admin_key')||'';
