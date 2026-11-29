@@ -313,8 +313,8 @@ $$('.attendance-open').forEach(button=>button.onclick=()=>{
   $('#scheduleSession').value=requestedActivity==='jamaah'?(selected.session||''):(selected.session||'Utama');
   $('#attendancePortalList').classList.add('hidden');
   $('#attendanceWorkspace').classList.remove('hidden');
-  $('#attendanceScannerPanel').classList.remove('hidden');
-  $('#attendanceSettingsPanel').classList.remove('hidden');
+  $('#attendanceScannerPanel')&&$('#attendanceScannerPanel').classList.add('hidden');
+  $('#attendanceSettingsPanel')&&$('#attendanceSettingsPanel').classList.add('hidden');
   $('#scheduleActivity').disabled=true;
   $('#scheduleSession').disabled=true;
   loadScheduleForm();
@@ -322,7 +322,7 @@ $$('.attendance-open').forEach(button=>button.onclick=()=>{
   $('#attendanceScannerTitle').textContent='Portal Absensi Otomatis · '+ATTENDANCE_ACTIVITIES[requestedActivity]+(requestedActivity==='jamaah'?' · '+(selected.session==='Jumat'?'Sholat Jumat':selected.session):'');
   $('#attendanceScannerHint').textContent='Memuat jadwal… Portal sudah siap. Petugas dapat menyiapkan barcode KTS.';
   refreshAttendanceScanGate();
-  $('#attendanceScannerPanel').scrollIntoView({behavior:'smooth',block:'start'});
+  $('#attendanceRecordsOnlyNote').scrollIntoView({behavior:'smooth',block:'start'});
   // Jangan tampilkan dialog kunci saat membuka portal; rekap dimuat bila kunci sudah tersimpan.
   if(adminKey) loadAttendanceRecords();
   loadAttendanceConfig().then(()=>{
@@ -343,7 +343,7 @@ $$('.attendance-open').forEach(button=>button.onclick=()=>{
     if(adminKey) loadAttendanceRecords();
   });
 });
-$('#closeAttendancePanel').onclick=()=>{$('#attendanceWorkspace').classList.add('hidden');$('#attendanceScannerPanel').classList.add('hidden');$('#attendancePortalList').classList.remove('hidden');$('#attendanceSettingsPanel').classList.add('hidden');$('#scheduleActivity').disabled=false;$('#scheduleSession').disabled=false;currentAttendanceActivity=''};
+$('#closeAttendancePanel').onclick=()=>{$('#attendanceWorkspace').classList.add('hidden');$('#attendanceScannerPanel')&&$('#attendanceScannerPanel').classList.add('hidden');$('#attendancePortalList').classList.remove('hidden');$('#attendanceSettingsPanel')&&$('#attendanceSettingsPanel').classList.add('hidden');$('#scheduleActivity').disabled=false;$('#scheduleSession').disabled=false;currentAttendanceActivity=''};
 /* Antrean scan cepat: kamera tidak menunggu respons Apps Script.
    Server tetap menyimpan satu per satu; hasil gagal tidak dinyatakan berhasil. */
 const attendanceScanQueue=[],attendanceScanQueued=new Set();
@@ -841,3 +841,6 @@ $('#liburanCari').addEventListener('click',()=>catatLiburan($('#liburanNis').val
 $('#liburanNis').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();catatLiburan(e.target.value)}});
 $('#liburanFilter').addEventListener('input',renderLiburan);
 $('#refreshLiburan').addEventListener('click',loadLiburan);
+
+window.enqueueUnifiedAttendanceScan=enqueueUnifiedAttendanceScan;
+window.submitUnifiedFaceAttendance=async function(nis,scannedAt){const j=await attendancePayload('attendanceScanUnified',{data:{nis,scannedAt:scannedAt||new Date().toISOString()}});if(!j.ok)throw new Error(j.error||'Scan terpadu gagal');return j;};
