@@ -41,7 +41,7 @@ function record(nis,method){
 function close(){if(timer)clearInterval(timer);timer=null;if(scanner){try{scanner.stop().catch(()=>{});scanner.clear();}catch(e){}}scanner=null;if(modal)modal.remove();modal=null;faceMode=false;window.__integratedFaceScan=null;}
 function open(){
  if(modal)return;modal=document.createElement('div');modal.id='scanTerpaduModal';modal.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b1720f2;display:flex;align-items:center;justify-content:center;padding:12px;color:white';
- modal.innerHTML='<div style="background:#13232e;border:1px solid #36515f;border-radius:18px;padding:16px;width:min(100%,650px);max-height:95vh;overflow:auto"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">📷 Scan Terpadu</h2><button id="stClose" style="font-size:24px">×</button></div><p>Scan wajah atau QR KTS. Jadwal ditentukan otomatis.</p><h3>Kegiatan aktif</h3><div id="stActive" style="display:flex;flex-wrap:wrap;gap:8px"></div><p id="stHint"></p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0"><button id="stFace" style="padding:12px;border-radius:10px">👤 Scan Wajah</button><button id="stQr" style="padding:12px;border-radius:10px">▦ Scan QR</button></div><div id="stReader" style="display:none;min-height:220px"></div><div id="stResult" style="white-space:pre-wrap;margin-top:12px;padding:12px;background:#203a46;border-radius:10px"></div><button id="stStop" style="margin-top:10px;padding:10px;border-radius:10px">Hentikan Scan QR</button></div>';
+ modal.innerHTML='<div style="background:#13232e;border:1px solid #36515f;border-radius:18px;padding:16px;width:min(100%,650px);max-height:95vh;overflow:auto"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">📷 Scan Terpadu</h2><button id="stClose" style="font-size:24px">×</button></div><p>Scan wajah atau QR KTS. Jadwal ditentukan otomatis.</p><h3>Kegiatan aktif</h3><div id="stActive" style="display:flex;flex-wrap:wrap;gap:8px"></div><p id="stHint"></p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0"><button id="stFace" style="padding:12px;border-radius:10px">👤 Scan Wajah</button><button id="stQr" style="padding:12px;border-radius:10px">▦ Scan KTS (QR)</button></div><div id="stReader" style="display:none;min-height:220px"></div><div id="stResult" style="white-space:pre-wrap;margin-top:12px;padding:12px;background:#203a46;border-radius:10px"></div><button id="stStop" style="margin-top:10px;padding:10px;border-radius:10px">Hentikan Pemindai KTS</button></div>';
  document.body.appendChild(modal);modal.querySelector('#stClose').onclick=close;modal.querySelector('#stStop').onclick=stopQR;modal.querySelector('#stQr').onclick=startQR;modal.querySelector('#stFace').onclick=startFace;renderActive();timer=setInterval(renderActive,1000);
 }
 function stopQR(){if(scanner){scanner.stop().catch(()=>{});scanner.clear();scanner=null;}const r=modal&&modal.querySelector('#stReader');if(r)r.style.display='none';}
@@ -52,16 +52,27 @@ async function startQR(){
  try{await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:240,height:240}},async decoded=>{const nis=String(decoded).replace(/\D/g,'');if(!nis)return;const now=Date.now();if(now-(scanCooldown[nis]||0)<12000)return;scanCooldown[nis]=now;try{await record(nis,'QR');}catch(e){modal.querySelector('#stResult').textContent='⚠ '+e.message;}},()=>{});}catch(e){modal.querySelector('#stResult').textContent='Kamera QR gagal: '+e.message;}
 }
 function startFace(){
- if(!modal)return;if(!activeNow().length){renderActive();return;}
- if(!window.FaceAttendance||!window.faceapi){modal.querySelector('#stResult').textContent='Modul pengenalan wajah belum siap.';return;}
- window.__integratedFaceScan=async nis=>{const now=Date.now();if(now-(scanCooldown[nis]||0)<12000)return;scanCooldown[nis]=now;try{await record(nis,'Wajah');}catch(e){if(modal)modal.querySelector('#stResult').textContent='⚠ '+e.message;}};
- modal.querySelector('#stResult').textContent='Membuka kamera wajah…';
- // Tutup overlay Scan Terpadu dahulu agar modal kamera FaceAttendance tidak terhalang.
+ if(!modal)return;
+ const list=activeNow();if(!list.length){renderActive();return;}
+ // Jalur wajah dipisahkan: hentikan pemindai QR dan tutup UI Scan Terpadu
+ // sebelum membuka modal FaceAttendance, tanpa mengubah portal kegiatan lama.
+ if(scanner){try{scanner.stop().catch(()=>{});scanner.clear();}catch(e){}scanner=null;}
+ if(timer){clearInterval(timer);timer=null;}
+ const oldActivity=window.currentAttendanceActivity;
+ window.__integratedFaceScan=async nis=>{
+   const now=Date.now();if(now-(scanCooldown[nis]||0)<12000)return;
+   scanCooldown[nis]=now;
+   try{await record(nis,'Wajah');}catch(e){if(modal)modal.querySelector('#stResult').textContent='⚠ '+e.message;}
+ };
  window.currentAttendanceActivity='__integrated__';
- const scannerModal=modal;modal=null;if(scannerModal)scannerModal.remove();
+ const oldModal=modal;modal=null;if(oldModal)oldModal.remove();
  window.FaceAttendance.open();
+ // Simpan activity sebelumnya agar tidak tertinggal nilai khusus Scan Terpadu.
+ const faceRestoreTimer=setInterval(()=>{
+   if(!document.querySelector('#faceVideo')){clearInterval(faceRestoreTimer);window.currentAttendanceActivity=oldActivity;window.__integratedFaceScan=null;}
+ },500);
 }
-function install(){const list=$('#attendancePortalList');if(!list||$('#scanTerpaduCard'))return;const card=document.createElement('article');card.id='scanTerpaduCard';card.className='attendance-card';card.innerHTML='<div class="activity-icon">📷</div><h3>Scan Terpadu</h3><p>Scan wajah atau QR untuk seluruh kegiatan yang sedang aktif.</p><button type="button" class="primary" id="openScanTerpadu">Buka Scan Terpadu →</button><small class="activity-status">Jadwal aktif dibaca otomatis</small>';list.prepend(card);card.querySelector('button').onclick=open;}
+function install(){const list=$('#attendancePortalList');if(!list||$('#scanTerpaduCard'))return;const card=document.createElement('article');card.id='scanTerpaduCard';card.className='attendance-card';card.innerHTML='<div class="activity-icon">📷</div><h3>Scan Terpadu</h3><p>Scan wajah atau QR KTS untuk seluruh kegiatan yang sedang aktif.</p><button type="button" class="primary" id="openScanTerpadu">Buka Scan Terpadu →</button><small class="activity-status">Jadwal aktif dibaca otomatis</small>';list.prepend(card);card.querySelector('button').onclick=open;}
 document.addEventListener('click',e=>{if(e.target&&e.target.closest('#openScanTerpadu'))open();});
 document.addEventListener('DOMContentLoaded',install);setTimeout(install,1200);setInterval(install,3000);
 window.ScanTerpadu={open,close,activeNow};
