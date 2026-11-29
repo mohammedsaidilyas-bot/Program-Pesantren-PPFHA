@@ -23,8 +23,9 @@ async function start(){
  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});video.srcObject=stream;await new Promise(resolve=>video.onloadedmetadata=resolve);await video.play();
  msg.textContent='Kamera aktif. Membaca database wajah Google…';
  // Kamera/model tidak bergantung pada isi database. Database kosong adalah kondisi normal.
- const key=prompt('Masukkan kunci pengurus untuk memuat data pendaftaran wajah (tidak disimpan):');
- if(!key){descriptors=[];msg.textContent='Kamera aktif. Database belum dimuat; pendaftaran baru tetap dapat dilakukan. Untuk pengenalan, muat daftar wajah dengan membuka ulang portal.';return}
+ let key=sessionStorage.getItem('ppfha_admin_key')||'';
+ if(!key){key=prompt('Masukkan kunci pengurus (cukup sekali selama sesi):')||'';if(key){key=key.trim();sessionStorage.setItem('ppfha_admin_key',key)}}
+ if(!key){descriptors=[];msg.textContent='Kamera aktif. Database wajah belum dimuat.';return}
  try {
    const res=await request('faceList',{},key);
    if(!res||res.ok!==true)throw new Error((res&&res.error)||'Server tidak mengonfirmasi daftar wajah.');
@@ -44,7 +45,9 @@ async function enroll(){
  const nis=modal.querySelector('#faceNis').value.trim().replace(/\D/g,'');if(!nis){msg.textContent='Masukkan NIS terlebih dahulu.';return}
  if(!modal.querySelector('#faceConsent').checked){msg.textContent='Centang persetujuan terlebih dahulu.';return}
  const result=await detect();if(!result){msg.textContent='Wajah belum terdeteksi. Posisikan wajah dengan pencahayaan baik.';return}
- const key=prompt('Masukkan kunci pengurus untuk menyimpan pendaftaran wajah:');if(!key){msg.textContent='Pendaftaran dibatalkan.';return}
+ let key=sessionStorage.getItem('ppfha_admin_key')||'';
+ if(!key){key=prompt('Masukkan kunci pengurus:')||'';if(key){key=key.trim();sessionStorage.setItem('ppfha_admin_key',key)}}
+ if(!key){msg.textContent='Pendaftaran dibatalkan.';return}
  msg.textContent='Memverifikasi dan menyimpan descriptor…';
  const payload={nis,descriptor:Array.from(result.descriptor),consent:true,consentAt:new Date().toISOString()};
  const res=await request('faceEnroll',payload,key);
