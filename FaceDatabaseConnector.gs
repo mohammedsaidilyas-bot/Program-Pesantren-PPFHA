@@ -52,11 +52,24 @@ function faceDbConnectorSave_(data) {
     const sh=faceDbConnectorGetSheet_();
     const last=sh.getLastRow(), rows=last>1?sh.getRange(2,1,last-1,FACE_DB_CONNECTOR_HEADERS.length).getValues():[];
     const index=rows.findIndex(r=>faceDbConnectorNormalizeNis_(r[0])===nis);
+    // NIS yang sudah terdaftar dikunci: tidak boleh diperbarui/ditimpa dari formulir.
+    if(index>=0) return {ok:false,error:'NIS '+nis+' sudah memiliki pendaftaran wajah. Hapus data wajah NIS ini terlebih dahulu jika memang ingin mengganti.'};
+    // Cegah descriptor wajah yang sama/ sangat mirip didaftarkan menggunakan NIS berbeda.
+    for(let i=0;i<rows.length;i++){
+      const existingNis=faceDbConnectorNormalizeNis_(rows[i][0]);
+      if(!existingNis)continue;
+      let existingDescriptor;
+      try{existingDescriptor=JSON.parse(String(rows[i][1]||'[]'))}catch(e){continue}
+      if(!Array.isArray(existingDescriptor)||existingDescriptor.length!==128)continue;
+      let sum=0;
+      for(let j=0;j<128;j++){const d=Number(descriptor[j])-Number(existingDescriptor[j]);sum+=d*d;}
+      const distance=Math.sqrt(sum);
+      if(distance<0.42)return {ok:false,error:'Wajah ini sudah terdaftar pada NIS '+existingNis+'. Pendaftaran dengan NIS berbeda ditolak.'};
+    }
     const row=[nis,JSON.stringify(descriptor.map(Number)),true,String(data.consentAt),new Date()];
-    if(index>=0) sh.getRange(index+2,1,1,row.length).setValues([row]);
-    else sh.appendRow(row);
+    sh.appendRow(row);
     SpreadsheetApp.flush();
-    return {ok:true,nis:nis,updated:index>=0,message:index>=0?'Data wajah NIS diperbarui.':'Data wajah NIS disimpan.'};
+    return {ok:true,nis:nis,updated:false,message:'Data wajah NIS disimpan.'};
   } finally { lock.releaseLock(); }
 }
 
