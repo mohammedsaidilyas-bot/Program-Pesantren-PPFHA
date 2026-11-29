@@ -78,6 +78,8 @@ async function enroll(){
  msg.textContent='✓ TERKONFIRMASI: NIS '+nis+' tersimpan dan terbaca dari Google Sheet FaceDescriptors. Tunggu 15 detik sebelum pengenalan.';
  }catch(e){msg.textContent='Pendaftaran gagal: '+e.message}finally{busy=false}
 }
+function studentName(nis){const rec=descriptors.find(x=>String(x.nis)===String(nis));return rec?(rec.nama||rec.name||rec.namaSantri||rec.studentName||'') : '';}
+function activeActivityLabels(){try{const items=window.ScanTerpadu&&typeof window.ScanTerpadu.activeNow==='function'?window.ScanTerpadu.activeNow():[];return items.map(i=>i.key==='jamaah'?'Sholat Berjamaah — '+i.session:({'kitab-pagi':'Ngaji Kitab Pagi',albab:'Ngaji Kitab Metode Albab',alquran:"Ngaji Al-Qur’an",madrasiyah:'Madrasiyah'}[i.key]||i.key));}catch(e){return [];}}
 function blinkAccepted(){if(!video)return;const old=video.style.boxShadow,oldBorder=video.style.border;video.style.border='4px solid #36e28b';video.style.boxShadow='0 0 0 8px rgba(54,226,139,.32),0 0 28px rgba(54,226,139,.9)';setTimeout(()=>{if(video){video.style.border=oldBorder;video.style.boxShadow=old}},220);}
 function blinkRejected(){if(!video)return;const old=video.style.boxShadow,oldBorder=video.style.border;video.style.border='4px solid #ef4444';video.style.boxShadow='0 0 0 8px rgba(239,68,68,.28),0 0 26px rgba(239,68,68,.8)';setTimeout(()=>{if(video){video.style.border=oldBorder;video.style.boxShadow=old}},220);}
 async function recognitionLoop(){
@@ -89,23 +91,23 @@ async function recognitionLoop(){
    let best={nis:null,distance:1};
    descriptors.forEach(({nis,descriptor})=>{const distance=window.faceapi.euclideanDistance(result.descriptor,new Float32Array(descriptor));if(distance<best.distance)best={nis,distance}});
    if(best.distance<.42){
-    const nis=String(best.nis),activity=window.currentAttendanceActivity;
+    const nis=String(best.nis),activity=window.currentAttendanceActivity,name=studentName(nis);
     const now=Date.now();window.__faceScanCooldown=window.__faceScanCooldown||{};
     if(now-(window.__faceScanCooldown[nis]||0)>12000){
      window.__faceScanCooldown[nis]=now;busy=true;
      const msg=modal.querySelector('#faceMsg'),queue=modal.querySelector('#faceQueue');
      // Flash visual ditampilkan dan diberi waktu paint sebelum operasi antrean/network.
      blinkAccepted();
-     msg.textContent='✓ Wajah diterima: '+nis+' — kamera membaca berikutnya.';
+     msg.textContent='✓ Wajah diterima: '+(name?name+' · ':'')+'NIS '+nis+' — kamera membaca berikutnya.';
      busy=false;
      setTimeout(()=>{
        if(!modal)return;
        let rowRef=null;
-       if(queue){const row=document.createElement('div');row.textContent='⏳ NIS '+nis+' · '+(activity||'kegiatan')+' · '+new Date().toLocaleTimeString();row.style.cssText='padding:8px;border-radius:8px;background:#203a46;margin:5px 0';queue.prepend(row);while(queue.children.length>8)queue.removeChild(queue.lastChild);rowRef=row;}
+       if(queue){const row=document.createElement('div');row.textContent='⏳ '+(name?name+' · ':'')+'NIS '+nis+' · '+(activeActivityLabels().join(' | ')||activity||'kegiatan')+' · '+new Date().toLocaleTimeString();row.style.cssText='padding:8px;border-radius:8px;background:#203a46;margin:5px 0';queue.prepend(row);while(queue.children.length>8)queue.removeChild(queue.lastChild);rowRef=row;}
        if(typeof window.recordAttendanceScan==='function'){
          Promise.resolve(typeof window.__integratedFaceScan==='function'?window.__integratedFaceScan(nis):window.recordAttendanceScan(nis,activity,new Date().toISOString()))
-         .then(()=>{if(rowRef)rowRef.textContent='✓ NIS '+nis+' · '+(activity||'kegiatan')+' · diterima';})
-         .catch(err=>{if(rowRef)rowRef.textContent='⚠ NIS '+nis+' · gagal: '+String(err.message||err);});
+         .then(()=>{if(rowRef)rowRef.textContent='✓ '+(name?name+' · ':'')+'NIS '+nis+' · '+(activeActivityLabels().join(' | ')||activity||'kegiatan')+' · diterima';})
+         .catch(err=>{if(rowRef)rowRef.textContent='⚠ '+(name?name+' · ':'')+'NIS '+nis+' · gagal: '+String(err.message||err);});
        }else if(rowRef)rowRef.textContent='⚠ Fungsi pencatatan tidak tersedia';
      },60);
     }
