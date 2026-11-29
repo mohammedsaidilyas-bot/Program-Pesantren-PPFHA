@@ -264,6 +264,8 @@ async function loadAttendanceConfig(){
       if(k!=='jamaah'&&d[k]&&d[k].startTime)other[k]=normalizeScheduleTimes(d[k]);
     });
     attendanceConfig={...other,jamaah};
+    // Expose jadwal yang telah dinormalisasi untuk modul Scan Terpadu terpisah.
+    window.attendanceConfig=attendanceConfig;
     Object.keys(ATTENDANCE_ACTIVITIES).forEach(k=>{
       const el=$('#status-'+k);
       const list=k==='jamaah'?Object.values(jamaah):[attendanceConfig[k]||{}];
