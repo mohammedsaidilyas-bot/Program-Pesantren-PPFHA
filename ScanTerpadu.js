@@ -31,7 +31,7 @@ function renderActive(){
 async function record(nis,method){
  const list=activeNow();if(!list.length)throw new Error('Saat ini tidak ada kegiatan absensi yang aktif.');
  const results=[];for(const activity of list){try{await window.recordAttendanceScan(nis,activity,new Date().toISOString());results.push('✓ '+activities[activity]);}catch(e){results.push('✕ '+activities[activity]+': '+e.message);}}
- const out=modal.querySelector('#stResult');out.textContent=method+' · NIS '+nis+'\n'+results.join('\n');out.style.color=results.some(x=>x.startsWith('✕'))?'#fca5a5':'#86efac';
+ const out=modal.querySelector('#stResult');out.innerHTML='<div style=\"font-size:13px;opacity:.8\">'+method+' terbaca</div><div style=\"font-size:26px;font-weight:800;letter-spacing:1px;margin:6px 0\">NIS '+nis+'</div><div style=\"font-size:17px;font-weight:600\">'+results.join('<br>')+'</div>';out.style.color=results.some(x=>x.startsWith('✕'))?'#fca5a5':'#86efac';
 }
 function close(){if(timer)clearInterval(timer);timer=null;if(scanner){try{scanner.stop().catch(()=>{});scanner.clear();}catch(e){}}scanner=null;if(modal)modal.remove();modal=null;faceMode=false;window.__integratedFaceScan=null;}
 function open(){
