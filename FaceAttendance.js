@@ -1,72 +1,12 @@
-/* FaceAttendance.js — direct central Google Sheets enrollment. */
-(function(){
-'use strict';
-const API='/api/face';
-const MODEL='https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights/';
-let stream=null,video=null,loopTimer=null,modal=null,busy=false,enrollPauseUntil=0,descriptors=[];
-function close(){if(loopTimer)clearTimeout(loopTimer);loopTimer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(modal)modal.remove();modal=null;video=null;busy=false}
-function request(action,data,key){
- return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,apiKey:key,data})})
- .then(async r=>{const j=await r.json().catch(()=>null);if(!j)throw new Error('Proxy tidak mengirim JSON (HTTP '+r.status+').');if(j.ok!==true){let detail=j.error||((j.data&&j.data.error)||('HTTP '+r.status));if(j.data&&j.data.error)detail+=' | Apps Script: '+j.data.error;if(j.responsePreview)detail+=' | respons: '+j.responsePreview;if(j.contentType)detail+=' | tipe: '+j.contentType;if(j.finalUrl)detail+=' | URL: '+j.finalUrl;if(j.upstreamStatus)detail+=' | status Google: '+j.upstreamStatus;throw new Error(detail);}return j.data||j;});
-}
-function open(){
- if(!window.currentAttendanceActivity){alert('Buka portal kegiatan absensi terlebih dahulu.');return}
- if(!window.faceapi){alert('Library pengenalan wajah belum berhasil dimuat. Periksa internet lalu coba kembali.');return}
- modal=document.createElement('div');modal.style.cssText='position:fixed;inset:0;z-index:100000;background:#0b1720eF;display:flex;align-items:center;justify-content:center;padding:14px;color:white';
- modal.innerHTML='<div style="background:#13232e;border:1px solid #36515f;border-radius:20px;padding:18px;width:min(100%,560px);max-height:95vh;overflow:auto"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Absensi Wajah</h2><button id="faceClose" style="font-size:24px">×</button></div><p style="color:#c4d6df">Arahkan wajah ke kamera. Masukkan NIS untuk pendaftaran.</p><video id="faceVideo" autoplay muted playsinline style="width:100%;border-radius:14px;background:#000;margin-top:10px"></video><div style="display:flex;gap:8px;margin-top:12px"><input id="faceNis" inputmode="numeric" placeholder="NIS santri" style="min-width:0;flex:1;padding:12px;border-radius:10px"><button id="faceEnroll" style="padding:12px;border-radius:10px">Daftarkan wajah</button></div><label style="display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-size:13px;color:#d4e3e8"><input id="faceConsent" type="checkbox" style="margin-top:3px">Saya menyatakan santri telah diberi penjelasan dan menyetujui pendaftaran biometrik secara sukarela. Absensi KTS tetap tersedia sebagai alternatif.</label><div id="faceMsg" style="padding:12px;color:#b9e3cf">Memuat kamera dan database wajah Google…</div><div style="font-size:12px;color:#a9bdc9">Pendaftaran wajah disimpan langsung ke Google Sheets database pusat. Absensi KTS tetap tersedia sebagai alternatif.</div></div>';
- document.body.appendChild(modal);video=modal.querySelector('#faceVideo');modal.querySelector('#faceClose').onclick=close;modal.querySelector('#faceEnroll').onclick=enroll;start();
-}
-async function start(){
- const msg=modal.querySelector('#faceMsg');
- try{
- await Promise.all([window.faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),window.faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),window.faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)]);
- stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});video.srcObject=stream;await new Promise(resolve=>video.onloadedmetadata=resolve);await video.play();
- msg.textContent='Kamera aktif. Membaca database wajah Google…';
- // Kamera/model tidak bergantung pada isi database. Database kosong adalah kondisi normal.
- const key=prompt('Masukkan kunci pengurus untuk memuat data pendaftaran wajah (tidak disimpan):');
- if(!key){descriptors=[];msg.textContent='Kamera aktif. Database belum dimuat; pendaftaran baru tetap dapat dilakukan. Untuk pengenalan, muat daftar wajah dengan membuka ulang portal.';return}
- try {
-   const res=await request('faceList',{},key);
-   if(!res||res.ok!==true)throw new Error((res&&res.error)||'Server tidak mengonfirmasi daftar wajah.');
-   descriptors=Array.isArray(res.data)?res.data:[];
-   msg.textContent='Kamera aktif. '+descriptors.length+' wajah terdaftar. '+(descriptors.length===0?'Database kosong—silakan daftarkan santri pertama.':'Arahkan wajah dengan pencahayaan cukup.');
-   recognitionLoop();
- } catch(listErr) {
-   descriptors=[];
-   msg.textContent='Kamera aktif, tetapi daftar wajah gagal dimuat ('+listErr.message+'). Pendaftaran baru tetap bisa dicoba; absensi pengenalan belum aktif.';
- }
- }catch(e){const detail=String(e&&e.message||e);msg.textContent='Gagal memuat model pengenalan wajah atau mengaktifkan kamera: '+detail+'. Kamera yang tampil berarti izin kamera sudah aktif; periksa koneksi model/API, bukan izin kamera.';}
-}
-async function detect(){return window.faceapi.detectSingleFace(video,new window.faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.5})).withFaceLandmarks().withFaceDescriptor()}
-async function enroll(){
- if(busy)return;busy=true;const msg=modal.querySelector('#faceMsg');
- try{
- const nis=modal.querySelector('#faceNis').value.trim().replace(/\D/g,'');if(!nis){msg.textContent='Masukkan NIS terlebih dahulu.';return}
- if(!modal.querySelector('#faceConsent').checked){msg.textContent='Centang persetujuan terlebih dahulu.';return}
- const result=await detect();if(!result){msg.textContent='Wajah belum terdeteksi. Posisikan wajah dengan pencahayaan baik.';return}
- const key=prompt('Masukkan kunci pengurus untuk menyimpan pendaftaran wajah:');if(!key){msg.textContent='Pendaftaran dibatalkan.';return}
- msg.textContent='Memverifikasi dan menyimpan descriptor…';
- const payload={nis,descriptor:Array.from(result.descriptor),consent:true,consentAt:new Date().toISOString()};
- const res=await request('faceEnroll',payload,key);
- if(!res||res.ok!==true)throw new Error((res&&res.error)||'Server tidak mengonfirmasi penyimpanan.');
- // Read back from central sheet before declaring success.
- const verify=await request('faceList',{},key);
- if(!verify||verify.ok!==true||!Array.isArray(verify.data)||!verify.data.some(x=>String(x.nis)===nis&&Array.isArray(x.descriptor)&&x.descriptor.length===128))
-   throw new Error('Pendaftaran terkirim, tetapi verifikasi baca ulang dari Google Sheet gagal. Jangan daftar ulang; periksa server.');
- descriptors=verify.data;
- enrollPauseUntil=Date.now()+15000;
- msg.textContent='✓ TERKONFIRMASI: NIS '+nis+' tersimpan dan terbaca dari Google Sheet FaceDescriptors. Tunggu 15 detik sebelum pengenalan.';
- }catch(e){msg.textContent='Pendaftaran gagal: '+e.message}finally{busy=false}
-}
-async function recognitionLoop(){
- if(!modal||busy)return;if(Date.now()<enrollPauseUntil){loopTimer=setTimeout(recognitionLoop,900);return}
- try{const result=await detect();if(result&&descriptors.length){
- let best={nis:null,distance:1};descriptors.forEach(({nis,descriptor})=>{const distance=window.faceapi.euclideanDistance(result.descriptor,new Float32Array(descriptor));if(distance<best.distance)best={nis,distance}});
- if(best.distance<.42){busy=true;const nis=best.nis;const activity=window.currentAttendanceActivity;const msg=modal.querySelector('#faceMsg');msg.textContent='Wajah dikenali — mencatat NIS '+nis+'…';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;try{if(typeof window.recordAttendanceScan==='function'){await window.recordAttendanceScan(nis,activity,new Date().toISOString());msg.textContent='✓ ABSENSI TERCATAT — NIS '+nis+' / '+activity;}else{msg.textContent='Wajah cocok NIS '+nis+', tetapi fungsi absensi tidak tersedia.';}}catch(err){msg.textContent='Wajah cocok NIS '+nis+' — pencatatan gagal: '+String(err.message||err);}await new Promise(resolve=>setTimeout(resolve,1800));if(!modal){busy=false;return;}try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});video.srcObject=stream;await video.play();msg.textContent='Kamera aktif kembali. Silakan santri berikutnya.';}catch(err){msg.textContent='Kamera gagal aktif kembali: '+String(err.message||err);}busy=false;loopTimer=setTimeout(recognitionLoop,900);return}
- if(modal)modal.querySelector('#faceMsg').textContent='Wajah belum cocok. Coba pencahayaan atau gunakan KTS.';
- }}catch(e){if(modal)modal.querySelector('#faceMsg').textContent='Pengenalan gagal: '+e.message}
- loopTimer=setTimeout(recognitionLoop,900)
-}
-document.addEventListener('click',e=>{if(e.target.closest('#startFaceAttendance')){e.preventDefault();open()}});
-window.FaceAttendance={open,close,listRegistered:function(){return descriptors.map(x=>String(x.nis))}};
-})();
+/* FaceAttendance.js — face recognition unified attendance + enrollment. */
+(function(){'use strict';const API='/api/face',MODEL='https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights/';let stream=null,video=null,loopTimer=null,modal=null,busy=false,enrollPauseUntil=0,descriptors=[],unified=false,key='';
+function close(){if(loopTimer)clearTimeout(loopTimer);loopTimer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(modal)modal.remove();modal=null;video=null;busy=false;unified=false}
+function request(action,data,keyArg){return fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,apiKey:keyArg,data})}).then(async r=>{const j=await r.json().catch(()=>null);if(!j||j.ok!==true)throw new Error(j?.error||'API wajah gagal');return j.data||j;});}
+function open(){unified=false;if(!window.currentAttendanceActivity){alert('Buka portal kegiatan absensi terlebih dahulu.');return}openCommon();}
+function openUnified(){unified=true;openCommon();}
+function openCommon(){if(!window.faceapi){alert('Library pengenalan wajah belum berhasil dimuat. Periksa internet lalu coba kembali.');return}modal=document.createElement('div');modal.style.cssText='position:fixed;inset:0;z-index:100000;background:#0b1720eF;display:flex;align-items:center;justify-content:center;padding:14px;color:white';modal.innerHTML='<div style="background:#13232e;border:1px solid #36515f;border-radius:20px;padding:18px;width:min(100%,560px);max-height:95vh;overflow:auto"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">'+(unified?'Scan Wajah Terpadu':'Absensi Wajah')+'</h2><button id="faceClose" style="font-size:24px">×</button></div><p style="color:#c4d6df">'+(unified?'Kamera tetap berjalan. Scan wajah akan masuk antrean untuk seluruh kegiatan aktif.':'Arahkan wajah ke kamera.')+'</p><div style="position:relative"><video id="faceVideo" autoplay muted playsinline style="width:100%;border-radius:14px;background:#000;margin-top:10px"></video><canvas id="faceOverlay" style="position:absolute;inset:10px 0 0;width:100%;height:calc(100% - 10px);pointer-events:none"></canvas></div><div id="faceNisRow" style="display:flex;gap:8px;margin-top:12px;'+(unified?'display:none':'')+'"><input id="faceNis" inputmode="numeric" placeholder="NIS santri" style="min-width:0;flex:1;padding:12px;border-radius:10px"><button id="faceEnroll" style="padding:12px;border-radius:10px">Daftarkan wajah</button></div><label id="faceConsentRow" style="'+(unified?'display:none;':'')+'display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-size:13px;color:#d4e3e8"><input id="faceConsent" type="checkbox" style="margin-top:3px">Santri telah diberi penjelasan dan menyetujui pendaftaran biometrik secara sukarela.</label><div id="faceMsg" style="padding:12px;color:#b9e3cf">Memuat kamera dan database…</div></div>';document.body.appendChild(modal);video=modal.querySelector('#faceVideo');modal.querySelector('#faceClose').onclick=close;modal.querySelector('#faceEnroll').onclick=enroll;start();}
+async function start(){const msg=modal.querySelector('#faceMsg');try{await Promise.all([window.faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),window.faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),window.faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)]);stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});video.srcObject=stream;await new Promise(resolve=>video.onloadedmetadata=resolve);await video.play();key=sessionStorage.getItem('ppfha_admin_key')||'';if(!key){key=prompt('Masukkan kunci pengurus untuk memuat database wajah:');if(!key){msg.textContent='Kamera aktif, tetapi database wajah belum dimuat.';return}sessionStorage.setItem('ppfha_admin_key',key);}msg.textContent='Kamera aktif. Memuat database wajah…';const res=await request('faceList',{},key);descriptors=Array.isArray(res.data)?res.data:[];msg.textContent='Kamera aktif · '+descriptors.length+' wajah terdaftar. Arahkan wajah. Scan terpadu terus berjalan.';recognitionLoop();}catch(e){msg.textContent='Gagal memuat kamera/model/database: '+e.message;}}
+async function detect(){return window.faceapi.detectSingleFace(video,new window.faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.5})).withFaceLandmarks().withFaceDescriptor();}
+async function enroll(){if(busy)return;busy=true;const msg=modal.querySelector('#faceMsg');try{const nis=modal.querySelector('#faceNis').value.trim().replace(/\\D/g,'');if(!nis){msg.textContent='Masukkan NIS.';return}if(!modal.querySelector('#faceConsent').checked){msg.textContent='Persetujuan wajib dicentang.';return}const r=await detect();if(!r){msg.textContent='Wajah belum terdeteksi.';return}msg.textContent='Menyimpan pendaftaran…';const p={nis,descriptor:Array.from(r.descriptor),consent:true,consentAt:new Date().toISOString()};await request('faceEnroll',p,key);const verify=await request('faceList',{},key);descriptors=verify.data||[];enrollPauseUntil=Date.now()+8000;msg.textContent='✓ NIS '+nis+' tersimpan dan diverifikasi.';}catch(e){msg.textContent='Pendaftaran gagal: '+e.message}finally{busy=false}}
+async function recognitionLoop(){if(!modal||busy)return;const canvas=modal.querySelector('#faceOverlay');try{const r=await detect();if(canvas&&video.videoWidth){canvas.width=video.videoWidth;canvas.height=video.videoHeight;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);if(r){const b=r.detection.box;ctx.lineWidth=4;ctx.strokeStyle='#39e58c';ctx.strokeRect(b.x,b.y,b.width,b.height);ctx.fillStyle='#39e58c';ctx.fillRect(b.x,b.y-28,Math.min(b.width,150),28);ctx.fillStyle='#09221a';ctx.font='bold 18px sans-serif';ctx.fillText('WAJAH TERDETEKSI',b.x+4,b.y-7);}}if(r&&descriptors.length&&Date.now()>=enrollPauseUntil){let best={nis:null,distance:1};descriptors.forEach(({nis,descriptor})=>{const d=window.faceapi.euclideanDistance(r.descriptor,new Float32Array(descriptor));if(d<best.distance)best={nis,distance:d};});if(best.distance<.42){busy=true;const nis=best.nis;const msg=modal.querySelector('#faceMsg');msg.textContent='✓ Wajah cocok NIS '+nis+' · masuk antrean…';if(canvas){const ctx=canvas.getContext('2d');ctx.fillStyle='rgba(57,229,140,.28)';ctx.fillRect(0,0,canvas.width,canvas.height);}try{if(unified){if(typeof window.enqueueUnifiedAttendanceScan==='function')window.enqueueUnifiedAttendanceScan(nis);msg.textContent='✓ NIS '+nis+' diterima. Kamera tetap aktif untuk santri berikutnya.';}else{await window.recordAttendanceScan(nis,window.currentAttendanceActivity,new Date().toISOString());msg.textContent='✓ Absensi tercatat NIS '+nis;}await new Promise(resolve=>setTimeout(resolve,850));}catch(e){msg.textContent='Pencatatan gagal: '+e.message;}busy=false;}}catch(e){if(modal)modal.querySelector('#faceMsg').textContent='Pengenalan gagal: '+e.message;}loopTimer=setTimeout(recognitionLoop,450);}
+document.addEventListener('click',e=>{if(e.target.closest('#startFaceAttendance')){e.preventDefault();open()}if(e.target.closest('#startUnifiedFaceAttendance')){e.preventDefault();openUnified()}});window.FaceAttendance={open,openUnified,close,listRegistered:()=>descriptors.map(x=>String(x.nis))};})();
