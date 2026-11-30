@@ -107,3 +107,25 @@ function faceDbConnectorTestRead() {
   const result={ok:true,spreadsheetId:FACE_DB_CONNECTOR_SHEET_ID,tab:FACE_DB_CONNECTOR_TAB,count:faceDbConnectorList_().length};
   Logger.log(JSON.stringify(result));return JSON.stringify(result);
 }
+
+/** Sinkronisasi manual seluruh nama ke kolom F. Jalankan fungsi ini dari editor Apps Script. */
+function faceDbConnectorSyncNamesNow() {
+  const sh=faceDbConnectorGetSheet_();
+  faceDbConnectorEnsureNameColumn_(sh);
+  const last=sh.getLastRow();
+  if(last<2)return {ok:true,updated:0,missing:[]};
+  const rows=sh.getRange(2,1,last-1,6).getValues();
+  let updated=0;const missing=[];
+  for(let i=0;i<rows.length;i++){
+    const nis=faceDbConnectorNormalizeNis_(rows[i][0]);
+    if(!nis)continue;
+    try{
+      const nama=faceDbConnectorNameByNis_(nis);
+      if(nama){sh.getRange(i+2,6).setValue(nama);updated++;}
+      else missing.push(nis);
+    }catch(err){missing.push(nis+' (error: '+err.message+')');}
+  }
+  SpreadsheetApp.flush();
+  const result={ok:true,updated:updated,missing:missing};
+  Logger.log(JSON.stringify(result));return result;
+}
