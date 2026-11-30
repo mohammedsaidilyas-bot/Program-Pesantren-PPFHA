@@ -87,7 +87,8 @@ async function enroll(){
    throw new Error('Pendaftaran terkirim, tetapi verifikasi baca ulang dari Google Sheet gagal. Jangan daftar ulang; periksa server.');
  descriptors=verify.data;
  enrollPauseUntil=Date.now()+15000;
- msg.textContent='✓ TERKONFIRMASI: NIS '+nis+' tersimpan dan terbaca dari Google Sheet FaceDescriptors. Tunggu 15 detik sebelum pengenalan.';
+ const saved=descriptors.find(x=>String(x.nis)===nis),savedName=saved&&saved.nama?String(saved.nama):'';
+ msg.textContent='✓ TERKONFIRMASI: '+(savedName?savedName+' · ':'')+'NIS '+nis+' tersimpan di FaceDescriptors. Tunggu 15 detik sebelum pengenalan.';
  }catch(e){msg.textContent='Pendaftaran gagal: '+e.message}finally{busy=false}
 }
 function studentName(nis){const rec=descriptors.find(x=>String(x.nis)===String(nis));return rec?(rec.nama||rec.name||rec.namaSantri||rec.studentName||'') : '';}
