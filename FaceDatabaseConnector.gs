@@ -43,7 +43,7 @@ function faceDbConnectorList_() {
   const last = sh.getLastRow();
   if (last < 2) return [];
   faceDbConnectorEnsureNameColumn_(sh); const rows = sh.getRange(2,1,last-1,6).getValues();
-  for(let i=0;i<rows.length;i++){if(!String(rows[i][5]||'').trim()){const nm=faceDbConnectorNameByNis_(rows[i][0]);if(nm){sh.getRange(i+2,6).setValue(nm);rows[i][5]=nm;}}}
+  for(let i=0;i<rows.length;i++){if(true){const nm=faceDbConnectorNameByNis_(rows[i][0]);if(nm){sh.getRange(i+2,6).setValue(nm);rows[i][5]=nm;}}}
   return rows.filter(r=>String(r[0]||'').trim()).map(r=>{
     let descriptor;
     try { descriptor=JSON.parse(String(r[1]||'[]')); }
