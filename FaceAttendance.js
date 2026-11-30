@@ -86,45 +86,43 @@ function blinkAccepted(){if(!video)return;const old=video.style.boxShadow,oldBor
 function blinkRejected(){if(!video)return;const old=video.style.boxShadow,oldBorder=video.style.border;video.style.border='4px solid #ef4444';video.style.boxShadow='0 0 0 8px rgba(239,68,68,.28),0 0 26px rgba(239,68,68,.8)';setTimeout(()=>{if(video){video.style.border=oldBorder;video.style.boxShadow=old}},220);}
 async function recognitionLoop(){
  if(!modal||busy)return;
- if(Date.now()<enrollPauseUntil){loopTimer=setTimeout(recognitionLoop,500);return}
+ if(Date.now()<enrollPauseUntil){loopTimer=setTimeout(recognitionLoop,500);return;}
  try{
   const result=await detect();
   if(result&&descriptors.length){
-   let best={nis:null,distance:1};
-   descriptors.forEach(({nis,descriptor})=>{const distance=window.faceapi.euclideanDistance(result.descriptor,new Float32Array(descriptor));if(distance<best.distance)best={nis,distance}});
-   if(best.distance<.42){
+   let best={nis:null,distance:Infinity};
+   descriptors.forEach(({nis,descriptor})=>{
+    if(!Array.isArray(descriptor)||descriptor.length!==128)return;
+    const distance=window.faceapi.euclideanDistance(result.descriptor,new Float32Array(descriptor));
+    if(distance<best.distance)best={nis,distance};
+   });
+   const msg=modal.querySelector('#faceMsg');
+   if(best.nis!==null&&best.distance<.42){
     const nis=String(best.nis),activity=window.currentAttendanceActivity,name=studentName(nis);
     const now=Date.now();window.__faceScanCooldown=window.__faceScanCooldown||{};
     if(now-(window.__faceScanCooldown[nis]||0)>12000){
-     window.__faceScanCooldown[nis]=now;busy=true;
-     const msg=modal.querySelector('#faceMsg'),queue=modal.querySelector('#faceQueue');
-     // Flash visual ditampilkan dan diberi waktu paint sebelum operasi antrean/network.
-     blinkAccepted();
-     msg.textContent='✓ Wajah diterima: '+(name?name+' · ':'')+'NIS '+nis+' — kamera membaca berikutnya.';
-     busy=false;
+     window.__faceScanCooldown[nis]=now;blinkAccepted();
+     msg.textContent='✓ Wajah diterima: '+(name?name+' · ':'')+'NIS '+nis;
+     const queue=modal.querySelector('#faceQueue');
      setTimeout(()=>{
-       if(!modal)return;
-       let rowRef=null;
-       if(queue){const row=document.createElement('div');row.textContent='⏳ '+(name?name+' · ':'')+'NIS '+nis+' · '+(activeActivityLabels().join(' | ')||activity||'kegiatan')+' · '+new Date().toLocaleTimeString();row.style.cssText='padding:8px;border-radius:8px;background:#203a46;margin:5px 0';queue.prepend(row);while(queue.children.length>8)queue.removeChild(queue.lastChild);rowRef=row;}
-       if(typeof window.recordAttendanceScan==='function'){
-         Promise.resolve(typeof window.__integratedFaceScan==='function'?window.__integratedFaceScan(nis):window.recordAttendanceScan(nis,activity,new Date().toISOString()))
-         .then(()=>{if(rowRef)rowRef.textContent='✓ '+(name?name+' · ':'')+'NIS '+nis+' · '+(activeActivityLabels().join(' | ')||activity||'kegiatan')+' · diterima';})
-         .catch(err=>{if(rowRef)rowRef.textContent='⚠ '+(name?name+' · ':'')+'NIS '+nis+' · gagal: '+String(err.message||err);});
-       }else if(rowRef)rowRef.textContent='⚠ Fungsi pencatatan tidak tersedia';
+      if(!modal)return;
+      let rowRef=null;
+      if(queue){const row=document.createElement('div');row.textContent='⏳ '+(name?name+' · ':'')+'NIS '+nis+' · '+(activeActivityLabels().join(' | ')||activity||'kegiatan')+' · '+new Date().toLocaleTimeString();row.style.cssText='padding:8px;border-radius:8px;background:#203a46;margin:5px 0';queue.prepend(row);while(queue.children.length>8)queue.removeChild(queue.lastChild);rowRef=row;}
+      if(typeof window.recordAttendanceScan==='function'){
+       Promise.resolve(typeof window.__integratedFaceScan==='function'?window.__integratedFaceScan(nis):window.recordAttendanceScan(nis,activity,new Date().toISOString()))
+       .then(()=>{if(rowRef)rowRef.textContent='✓ '+(name?name+' · ':'')+'NIS '+nis+' · '+(activeActivityLabels().join(' | ')||activity||'kegiatan')+' · diterima';})
+       .catch(err=>{if(rowRef)rowRef.textContent='⚠ '+(name?name+' · ':'')+'NIS '+nis+' · gagal: '+String(err.message||err);});
+      }else if(rowRef)rowRef.textContent='⚠ Fungsi pencatatan tidak tersedia';
      },60);
     }
-    else if(result){
-     const msg=modal.querySelector('#faceMsg');
-     const now=Date.now();window.__faceUnmatchedNotice=window.__faceUnmatchedNotice||0;
-     if(now-window.__faceUnmatchedNotice>2200){
-      window.__faceUnmatchedNotice=now;blinkRejected();
-      msg.textContent='✕ Wajah tidak cocok / belum terdaftar. Silakan daftarkan wajah atau gunakan KTS.';
-     }
-    }
+   }else if(result){
+    const now=Date.now();window.__faceUnmatchedNotice=window.__faceUnmatchedNotice||0;
+    if(now-window.__faceUnmatchedNotice>2200){window.__faceUnmatchedNotice=now;blinkRejected();msg.textContent='✕ Wajah tidak cocok / belum terdaftar. Silakan daftarkan wajah atau gunakan KTS.';}
    }
   }
- }catch(e){if(modal)modal.querySelector('#faceMsg').textContent='Pengenalan gagal: '+e.message}
+ }catch(e){if(modal){const m=modal.querySelector('#faceMsg');if(m)m.textContent='Pengenalan gagal: '+e.message;}}
  if(modal&&!busy)loopTimer=setTimeout(recognitionLoop,350);
-}document.addEventListener('click',e=>{if(e.target.closest('#startFaceAttendance')){e.preventDefault();open()}});
+}
+document.addEventListener('click',e=>{if(e.target.closest('#startFaceAttendance')){e.preventDefault();open()}});
 window.FaceAttendance={open,close,listRegistered:function(){return descriptors.map(x=>String(x.nis))}};
 })();
