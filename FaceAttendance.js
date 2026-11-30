@@ -17,7 +17,17 @@ function open(){
  modal.innerHTML='<div style="background:#13232e;border:1px solid #36515f;border-radius:20px;padding:18px;width:min(100%,560px);max-height:95vh;overflow:auto"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Absensi Wajah</h2><button id="faceClose" style="font-size:24px">×</button></div><p style="color:#c4d6df">Arahkan wajah ke kamera. Masukkan NIS untuk pendaftaran.</p><div id="faceActiveSchedule" style="margin:10px 0 12px;padding:12px;border-radius:12px;background:#203a46;color:#e3f5ec"><b>Kegiatan aktif sekarang</b><div id="faceActiveList" style="margin-top:6px">Memeriksa jadwal…</div></div><video id="faceVideo" autoplay muted playsinline style="width:100%;border-radius:14px;background:#000;margin-top:10px"></video><button id="faceSwitch" style="margin-top:8px;padding:10px 14px;border-radius:10px;background:#245b48;color:white">↔ Ganti Kamera</button><div style="display:flex;gap:8px;margin-top:12px"><input id="faceNis" inputmode="numeric" placeholder="NIS santri" style="min-width:0;flex:1;padding:12px;border-radius:10px"><button id="faceEnroll" style="padding:12px;border-radius:10px">Daftarkan wajah</button></div><label style="display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-size:13px;color:#d4e3e8"><input id="faceConsent" type="checkbox" style="margin-top:3px">Saya menyatakan santri telah diberi penjelasan dan menyetujui pendaftaran biometrik secara sukarela. Absensi KTS tetap tersedia sebagai alternatif.</label><div id="faceMsg" style="padding:12px;color:#b9e3cf">Memuat kamera dan database wajah Google…</div><div id="faceQueue" style="max-height:120px;overflow:auto;margin-top:8px"></div><div style="font-size:12px;color:#a9bdc9">Pendaftaran wajah disimpan langsung ke Google Sheets database pusat. Absensi KTS tetap tersedia sebagai alternatif.</div></div>';
  document.body.appendChild(modal);video=modal.querySelector('#faceVideo');refreshFaceSchedule();scheduleTimer=setInterval(refreshFaceSchedule,1000);modal.querySelector('#faceClose').onclick=close;modal.querySelector('#faceEnroll').onclick=enroll;modal.querySelector('#faceSwitch').onclick=switchCamera;cameraMode=defaultCamera();start();
 }
-function refreshFaceSchedule(){const el=modal&&modal.querySelector('#faceActiveList');if(!el)return;try{const items=window.ScanTerpadu&&typeof window.ScanTerpadu.activeNow==='function'?window.ScanTerpadu.activeNow():[];el.innerHTML=items.length?items.map(i=>'• '+(i.key==='jamaah'?'Sholat Berjamaah — '+i.session:({'kitab-pagi':'Ngaji Kitab Pagi',albab:'Ngaji Kitab Metode Albab',alquran:"Ngaji Al-Qur’an",madrasiyah:'Madrasiyah'}[i.key]||i.key)).join('<br>'):'Tidak ada kegiatan yang sedang aktif.';}catch(e){el.textContent='Jadwal aktif belum dapat dibaca.';}}
+function refreshFaceSchedule(){
+ const el=modal&&modal.querySelector('#faceActiveList');
+ if(!el)return;
+ try{
+  const items=window.ScanTerpadu&&typeof window.ScanTerpadu.activeNow==='function'?window.ScanTerpadu.activeNow():[];
+  el.innerHTML=items.length?items.map(function(i){
+   let text=i.key==='jamaah'?'Sholat Berjamaah — '+i.session:({'kitab-pagi':'Ngaji Kitab Pagi',albab:'Ngaji Kitab Metode Albab',alquran:"Ngaji Al-Qur’an",madrasiyah:'Madrasiyah'}[i.key]||i.key);
+   return '• '+text;
+  }).join('<br>'):'Tidak ada kegiatan yang sedang aktif.';
+ }catch(e){el.textContent='Jadwal aktif belum dapat dibaca.';}
+}
 function defaultCamera(){
  const ua=navigator.userAgent||'',isTablet=/tablet|ipad/i.test(ua)||(/android/i.test(ua)&&!/mobile/i.test(ua));
  return isTablet?'user':'environment';
