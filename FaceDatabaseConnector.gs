@@ -5,7 +5,19 @@
  */
 const FACE_DB_CONNECTOR_SHEET_ID = '1JdBEnLlJHeIlb8XI8OoqzxTj84wYGkU2Hr0ySq6p6gA';
 const FACE_DB_CONNECTOR_TAB = 'FaceDescriptors';
-const FACE_DB_CONNECTOR_HEADERS = ['nis','descriptor','consent','consentAt','updatedAt'];
+const FACE_DB_CONNECTOR_HEADERS = ['nis','descriptor','consent','consentAt','updatedAt','nama'];
+const FACE_DB_CONNECTOR_STUDENT_ID = '1JmWFYwHcXGTEauL-t9bqNGPtnH_L1dlkmqJFwCPtvyo';
+const FACE_DB_CONNECTOR_STUDENT_TAB = 'Uang Jajan Santri PPFHA';
+function faceDbConnectorNameByNis_(nisValue) {
+  const nis=faceDbConnectorNormalizeNis_(nisValue); if(!nis)return '';
+  const ss=SpreadsheetApp.openById(FACE_DB_CONNECTOR_STUDENT_ID), sh=ss.getSheetByName(FACE_DB_CONNECTOR_STUDENT_TAB);
+  if(!sh||sh.getLastRow()<2)return '';
+  const rows=sh.getDataRange().getDisplayValues(), headers=rows[0].map(h=>String(h||'').toLowerCase().replace(/[^a-z0-9]/g,''));
+  let ni=headers.indexOf('nis');if(ni<0)ni=headers.indexOf('nomorinduksantri');if(ni<0)ni=0;
+  let nn=headers.indexOf('nama');if(nn<0)nn=headers.indexOf('namasantri');if(nn<0)nn=1;
+  const row=rows.slice(1).find(r=>faceDbConnectorNormalizeNis_(r[ni])===nis);return row?String(row[nn]||'').trim():'';
+}
+function faceDbConnectorEnsureNameColumn_(sh){if(sh.getMaxColumns()<6)sh.insertColumnAfter(5);if(String(sh.getRange(1,6).getValue()).trim()!=='nama')sh.getRange(1,6).setValue('nama');}
 
 function faceDbConnectorGetSheet_() {
   const ss = SpreadsheetApp.openById(FACE_DB_CONNECTOR_SHEET_ID);
@@ -30,13 +42,13 @@ function faceDbConnectorList_() {
   const sh = faceDbConnectorGetSheet_();
   const last = sh.getLastRow();
   if (last < 2) return [];
-  const rows = sh.getRange(2,1,last-1,FACE_DB_CONNECTOR_HEADERS.length).getValues();
+  faceDbConnectorEnsureNameColumn_(sh); const rows = sh.getRange(2,1,last-1,6).getValues();
   return rows.filter(r=>String(r[0]||'').trim()).map(r=>{
     let descriptor;
     try { descriptor=JSON.parse(String(r[1]||'[]')); }
     catch(e) { throw new Error('Descriptor rusak pada NIS '+r[0]); }
     if (!Array.isArray(descriptor)||descriptor.length!==128) throw new Error('Descriptor tidak valid pada NIS '+r[0]);
-    return {nis:String(r[0]).trim(),descriptor:descriptor.map(Number)};
+    return {nis:String(r[0]).trim(),nama:String(r[5]||faceDbConnectorNameByNis_(r[0])||''),descriptor:descriptor.map(Number)};
   });
 }
 
@@ -49,8 +61,8 @@ function faceDbConnectorSave_(data) {
   if (!Array.isArray(descriptor)||descriptor.length!==128||descriptor.some(v=>!isFinite(Number(v)))) throw new Error('Descriptor wajah harus berisi 128 angka valid.');
   const lock=LockService.getScriptLock();lock.waitLock(15000);
   try {
-    const sh=faceDbConnectorGetSheet_();
-    const last=sh.getLastRow(), rows=last>1?sh.getRange(2,1,last-1,FACE_DB_CONNECTOR_HEADERS.length).getValues():[];
+    const sh=faceDbConnectorGetSheet_(); faceDbConnectorEnsureNameColumn_(sh);
+    const last=sh.getLastRow(), rows=last>1?sh.getRange(2,1,last-1,6).getValues():[];
     const index=rows.findIndex(r=>faceDbConnectorNormalizeNis_(r[0])===nis);
     // NIS yang sudah terdaftar dikunci: tidak boleh diperbarui/ditimpa dari formulir.
     if(index>=0) return {ok:false,error:'NIS '+nis+' sudah memiliki pendaftaran wajah. Hapus data wajah NIS ini terlebih dahulu jika memang ingin mengganti.'};
@@ -66,10 +78,11 @@ function faceDbConnectorSave_(data) {
       const distance=Math.sqrt(sum);
       if(distance<0.42)return {ok:false,error:'Wajah ini sudah terdaftar pada NIS '+existingNis+'. Pendaftaran dengan NIS berbeda ditolak.'};
     }
-    const row=[nis,JSON.stringify(descriptor.map(Number)),true,String(data.consentAt),new Date()];
+    const nama=faceDbConnectorNameByNis_(nis); if(!nama) return {ok:false,error:'NIS '+nis+' tidak ditemukan pada database Uang Jajan Santri PPFHA.'};
+    const row=[nis,JSON.stringify(descriptor.map(Number)),true,String(data.consentAt),new Date(),nama];
     sh.appendRow(row);
     SpreadsheetApp.flush();
-    return {ok:true,nis:nis,updated:false,message:'Data wajah NIS disimpan.'};
+    return {ok:true,nis:nis,nama:nama,updated:false,message:'Data wajah '+nama+' disimpan.'};
   } finally { lock.releaseLock(); }
 }
 
@@ -78,7 +91,7 @@ function faceDbConnectorDelete_(nisValue) {
   if(!nis) throw new Error('NIS tidak valid.');
   const lock=LockService.getScriptLock();lock.waitLock(15000);
   try {
-    const sh=faceDbConnectorGetSheet_(),last=sh.getLastRow();
+    const sh=faceDbConnectorGetSheet_(),last=sh.getLastRow(); faceDbConnectorEnsureNameColumn_(sh);
     if(last<2)return {ok:true,deleted:false,message:'Data tidak ditemukan.'};
     const rows=sh.getRange(2,1,last-1,FACE_DB_CONNECTOR_HEADERS.length).getValues();
     const index=rows.findIndex(r=>faceDbConnectorNormalizeNis_(r[0])===nis);
